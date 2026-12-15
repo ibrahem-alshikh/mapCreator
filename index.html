@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mapCreator — منصة الباحث الجغرافي</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='14' cy='14' r='10' fill='none' stroke='%233df5c8' stroke-width='3'/%3E%3Cpath d='M21 21l8 8' stroke='%233df5c8' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <script>try { const s = JSON.parse(localStorage.getItem('earthlens.v1') || '{}'); document.documentElement.dataset.theme = s.theme || 'dark'; } catch (e) {}</script>
+</head>
+<body>
+  <div id="map" dir="ltr"></div>
+
+  <!-- top bar -->
+  <header class="topbar glass">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="30" height="30"><circle cx="14" cy="14" r="10" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="14" cy="14" r="4" fill="currentColor" opacity=".5"/><path d="M21.5 21.5l7 7" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>
+      <div><b>mapCreator</b><small>منصة الباحث في المعالم والخرائط</small></div>
+    </div>
+    <form class="search" id="searchForm" autocomplete="off">
+      <input id="searchInput" placeholder="ابحث عن مكان، أو أدخل إحداثيات مثل 21.5433, 39.1728">
+      <button type="submit" title="بحث"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div class="search-results glass" id="searchResults" hidden></div>
+    </form>
+    <div class="top-actions">
+      <select id="providerSelect" title="مصدر الخريطة"></select>
+      <select id="waybackSel" title="تاريخ الصورة الفضائية (Esri Wayback)" hidden></select>
+      <div class="dd" id="ovDD">
+        <button class="ov-btn" id="ovBtn" title="الأسماء والطبقات فوق الخريطة"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>الأسماء</span><b id="ovCount"></b> ▾</button>
+        <div class="dd-menu glass ov-menu" id="ovMenu"></div>
+      </div>
+      <button class="icon-btn" id="panelBtn" title="إخفاء / إظهار اللوحة الجانبية (H)"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 4v16" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button class="icon-btn" id="langBtn" title="English / العربية">EN</button>
+      <button class="icon-btn" id="themeBtn" title="الوضع الفاتح / الداكن"><svg class="i-moon" viewBox="0 0 24 24" width="17" height="17"><path d="M20 14.5A8 8 0 119.5 4a6.5 6.5 0 0010.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="4.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="icon-btn" id="helpBtn" title="المساعدة والاختصارات">?</button>
+    </div>
+  </header>
+
+  <!-- side panel -->
+  <aside class="panel glass" id="panel">
+    <nav class="tabs" id="panelTabs">
+      <button data-tab="features"><svg viewBox="0 0 24 24" width="17" height="17"><path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.5"/></svg>المعالم والبيانات</button>
+      <button data-tab="extract"><svg viewBox="0 0 24 24" width="17" height="17"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 16l5-5 4 4 3-3 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>استخراج الصور</button>
+    </nav>
+
+    <div class="tab-pane" id="paneFeatures">
+      <section class="card">
+        <div class="proj-row">
+          <span class="proj-ic">📁</span>
+          <select id="projSel" title="المشروع الحالي"></select>
+          <button class="mini" id="projNew" title="مشروع جديد">＋</button>
+          <button class="mini" id="projRename" title="إعادة تسمية">✎</button>
+          <button class="mini danger" id="projDel" title="حذف المشروع">🗑</button>
+        </div>
+        <div class="stat-row" id="fxStats"></div>
+        <div class="row wrap">
+          <div class="dd">
+            <button class="btn ghost" id="fxExportBtn">تصدير ▾</button>
+            <div class="dd-menu glass" id="fxExportMenu">
+              <button data-fmt="kml" data-scope="all"><b>KML</b><small>Google Earth</small></button>
+              <button data-fmt="geojson" data-scope="all"><b>GeoJSON</b><small>QGIS / ArcGIS / الويب</small></button>
+              <button data-fmt="gpx" data-scope="all"><b>GPX</b><small>أجهزة GPS والتطبيقات الميدانية</small></button>
+              <button data-fmt="csv" data-scope="all"><b>CSV</b><small>Excel — جدول بالإحداثيات</small></button>
+              <button data-fmt="csv" data-scope="filtered"><b>CSV (المصفّى فقط)</b><small>نتائج البحث الحالية</small></button>
+              <button data-fmt="project" data-scope="all"><b>ملف المشروع</b><small>نسخة احتياطية كاملة مع الصور</small></button>
+            </div>
+          </div>
+          <button class="btn ghost" id="fxImportBtn">استيراد</button>
+          <div class="dd">
+            <button class="btn ghost" id="tplBtn" title="ملف جاهز تعبّئه في Excel ثم ترفعه">قوالب الرفع ▾</button>
+            <div class="dd-menu glass" id="tplMenu">
+              <button data-tpl="csv"><b>قالب CSV</b><small>يُفتح في Excel — معالم ومسارات ومساحات</small></button>
+              <button data-tpl="geojson"><b>قالب GeoJSON</b><small>لبرامج GIS والمبرمجين</small></button>
+            </div>
+          </div>
+          <button class="btn ghost" id="catManageBtn">التصنيفات</button>
+          <button class="btn ghost" id="fxFitAll" title="عرض كل العناصر">⤢ الكل</button>
+        </div>
+      </section>
+
+      <section class="card grow" id="fxListCard">
+        <div class="fx-search">
+          <input id="fxSearch" placeholder="بحث في الأسماء والأوصاف والحقول…">
+          <select id="fxTypeFilter"><option value="">الكل</option><option value="Point">معالم</option><option value="LineString">مسارات</option><option value="Polygon">مساحات</option></select>
+        </div>
+        <div class="cat-chips" id="catChips"></div>
+        <div class="row wrap folder-tools">
+          <button class="btn ghost" id="fxNewFolder" title="مجلد (طبقة) لتجميع العناصر">＋ مجلد</button>
+          <div class="dd">
+            <button class="btn ghost" id="bulkMoveBtn" title="انقل كل النتائج الظاهرة (بعد البحث أو التصفية) إلى مجلد">نقل النتائج إلى مجلد ▾</button>
+            <div class="dd-menu glass" id="bulkMoveMenu"></div>
+          </div>
+        </div>
+        <div class="fx-list" id="fxList"></div>
+      </section>
+
+      <section class="card editor" id="fxEditor" hidden></section>
+    </div>
+
+    <div class="tab-pane" id="paneExtract">
+    <section class="card acc" data-acc="1">
+      <h3 class="acc-head"><span class="num">1</span> حدّد المنطقة <span class="acc-sum" id="accSum1"></span><i class="chev">▾</i></h3>
+      <div class="seg" id="modeSeg">
+        <button data-mode="quad" title="Q"><svg viewBox="0 0 24 24"><path d="M4 7l14-3 2 14-15 2z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="4" cy="7" r="2"/><circle cx="18" cy="4" r="2"/><circle cx="20" cy="18" r="2"/><circle cx="5" cy="20" r="2"/></svg>4 نقاط حرة</button>
+        <button data-mode="rect" title="R"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>مستطيل</button>
+        <button data-mode="square" title="S"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>مربع</button>
+      </div>
+      <div class="row wrap">
+        <button class="btn ghost" id="fromViewBtn" title="F">من العرض الحالي</button>
+        <button class="btn ghost" id="zoomToSelBtn" title="Z">تقريب للتحديد</button>
+        <button class="btn ghost danger" id="clearSelBtn" title="Delete">مسح</button>
+      </div>
+      <div class="points" id="pointsList"></div>
+      <div class="kv" id="selStats"></div>
+    </section>
+
+    <section class="card acc" data-acc="2">
+      <h3 class="acc-head"><span class="num">2</span> دقة الاستخراج <span class="acc-sum" id="accSum2"></span><b class="pill" id="zVal">z19</b><i class="chev">▾</i></h3>
+      <div class="ladder" id="ladder"></div>
+      <div class="kv" id="resStats"></div>
+      <label class="inline-sel">أقصى دقة أصلية للمصدر <select id="nativeSel"></select></label>
+    </section>
+
+    <section class="card acc" data-acc="3">
+      <h3 class="acc-head"><span class="num">3</span> الفلاتر <span class="acc-sum" id="accSum3"></span><span class="badge" id="approxBadge" hidden title="الخريطة الكبيرة تعرض تقريباً — العدسة تعرض النتيجة الدقيقة">معاينة تقريبية</span><i class="chev">▾</i></h3>
+      <div class="presets" id="presetGrid"></div>
+      <div class="sub-head"><span>تعديلات سريعة</span><button class="link" id="resetQuick">إعادة ضبط</button></div>
+      <div class="sliders" id="quickSliders"></div>
+      <details>
+        <summary>محرر الفلتر (JSON)</summary>
+        <textarea id="filterJson" dir="ltr" spellcheck="false" rows="8"></textarea>
+        <div class="row wrap">
+          <button class="btn" id="applyJsonBtn">تطبيق</button>
+          <button class="btn ghost" id="savePresetBtn">حفظ كفلتر</button>
+          <button class="btn ghost" id="downloadFilterBtn">تنزيل .json</button>
+        </div>
+      </details>
+      <details>
+        <summary>فلتر JavaScript مخصص</summary>
+        <textarea id="filterJs" dir="ltr" spellcheck="false" rows="10"></textarea>
+        <div class="row wrap">
+          <button class="btn" id="addJsBtn">إضافة كخطوة</button>
+          <button class="btn ghost" id="saveJsBtn">حفظ كفلتر جديد</button>
+        </div>
+      </details>
+      <div class="row wrap">
+        <button class="btn ghost" id="importBtn">استيراد ‎.json / .js</button>
+        <label class="toggle"><input type="checkbox" id="mapPreviewToggle"><span>معاينة على الخريطة</span></label>
+      </div>
+    </section>
+
+    <section class="card acc" data-acc="4">
+      <h3 class="acc-head"><span class="num">4</span> خيارات الصورة <span class="acc-sum" id="accSum4"></span><i class="chev">▾</i></h3>
+      <div class="seg" id="cropSeg">
+        <button data-v="warp">تقويم الشكل</button>
+        <button data-v="mask">قص على الشكل</button>
+        <button data-v="bbox">المستطيل المحيط</button>
+      </div>
+      <p class="tip" id="cropTip"></p>
+      <div class="seg small" id="fmtSeg">
+        <button data-v="png">PNG</button>
+        <button data-v="jpeg">JPG</button>
+        <button data-v="webp">WEBP</button>
+      </div>
+      <label class="slider" id="qualityRow"><span>الجودة</span><input type="range" id="qRange" min="50" max="100"><b id="qVal" dir="ltr"></b></label>
+      <label class="check" id="transparentRow"><input type="checkbox" id="transparentChk"> خلفية شفافة خارج الشكل</label>
+      <label class="check" id="bgRow">لون الخلفية <input type="color" id="bgColor"></label>
+      <label class="check"><input type="checkbox" id="incLabels"> تضمين طبقة الأسماء في الصورة</label>
+      <label class="check"><input type="checkbox" id="drawFx"> رسم المعالم والمسارات والمساحات على الصورة</label>
+      <label class="check sub"><input type="checkbox" id="drawFxLabels"> مع أسمائها</label>
+      <label class="check"><input type="checkbox" id="stampAttr"> ختم حقوق المصدر على الصورة</label>
+    </section>
+    <div class="pane-foot">
+      <button class="btn primary big" id="exportBtn" title="E">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>استخراج الصورة</span><small></small>
+      </button>
+    </div>
+    </div>
+  </aside>
+
+  <!-- the resolution loupe (bottom-left) -->
+  <div class="loupe glass" id="loupe" dir="rtl">
+    <div class="loupe-head">
+      <span class="loupe-title">عدسة الدقة</span>
+      <span id="loupeInfo" class="loupe-info"></span>
+      <button class="mini" id="loupeCollapse" title="تصغير">–</button>
+    </div>
+    <div class="loupe-frame" dir="ltr">
+      <canvas id="loupeCanvas" width="288" height="288"></canvas>
+      <div class="crosshair"></div>
+      <div class="loupe-badge" id="loupeBadge" hidden></div>
+      <div class="loupe-scale"><i id="scaleBar"></i><span id="scaleLabel"></span></div>
+    </div>
+    <div class="loupe-bar">
+      <div class="seg tiny">
+        <button data-mag="1">×1</button><button data-mag="2">×2</button><button data-mag="4">×4</button><button data-mag="8">×8</button>
+      </div>
+      <button class="mini" id="loupePin" title="تثبيت العدسة (P) — ثم انقر على الخريطة لنقلها"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="loupe-foot">مرّر العجلة فوق العدسة لتغيير الدقة</div>
+  </div>
+
+  <!-- status bar -->
+  <div class="statusbar glass">
+    <span id="hint" class="hint"></span>
+    <span class="sep"></span>
+    <button class="fmt-btn" id="coordFmtBtn" title="صيغة الإحداثيات: عشري / درجات-دقائق-ثواني / UTM">DD</button>
+    <span class="mono" id="coords" dir="ltr" title="انقر للنسخ">—</span>
+    <span class="mono" id="mapZoom" dir="ltr"></span>
+  </div>
+
+  <!-- export modal -->
+  <div class="modal" id="exportModal">
+    <div class="modal-box glass wide">
+      <div class="modal-head">
+        <h2>معاينة الاستخراج</h2>
+        <button class="icon-btn" data-close title="إغلاق">×</button>
+      </div>
+      <div class="progress">
+        <div class="bar"><i id="progFill"></i></div>
+        <p id="progText"></p>
+        <button class="btn ghost danger" id="cancelExport">إلغاء</button>
+      </div>
+      <div class="result">
+        <div class="stage" id="stage" title="انقر مرتين للعرض بالحجم الحقيقي"></div>
+        <aside class="result-side">
+          <div class="kv" id="resultInfo"></div>
+          <label class="slider" id="cmpBox"><span>قبل / بعد</span><input type="range" id="cmpRange" min="0" max="100" dir="ltr"></label>
+          <button class="btn primary big" id="dlImage"><span>تنزيل الصورة</span><small id="dlFmt"></small></button>
+          <div class="row wrap">
+            <button class="btn ghost" id="copyImg">نسخ</button>
+            <button class="btn ghost" id="dlGeo">GeoJSON</button>
+            <button class="btn ghost" id="dlWorld" title="ملف إسناد جغرافي لبرامج GIS">World file</button>
+          </div>
+          <p class="tip">انقر مرتين على الصورة للتبديل بين الملاءمة والحجم الحقيقي 1:1</p>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- large export modal -->
+  <div class="modal" id="bigModal">
+    <div class="modal-box glass wide">
+      <div class="modal-head">
+        <h2>استخراج كبير — تقسيم تلقائي بلا حدود</h2>
+        <button class="icon-btn" data-close title="إغلاق">×</button>
+      </div>
+      <div class="big-body">
+        <div class="big-stage">
+          <div class="ov-wrap" id="ovWrap"><canvas id="ovCanvas"></canvas></div>
+          <p class="tip" id="ovTip"></p>
+        </div>
+        <aside class="big-side">
+          <div class="insp">
+            <canvas id="inspCanvas" width="320" height="320"></canvas>
+            <div class="insp-bar"><span id="inspLabel">الجودة الحقيقية 1:1</span>
+              <div class="seg tiny" id="inspZoom"><button data-k="1" class="on">1:1</button><button data-k="2">×2</button><button data-k="4">×4</button></div></div>
+          </div>
+          <label class="inline-sel">الدقة <select id="bigZoom"></select></label>
+          <div class="seg small" id="bigMode"><button data-v="png" class="on">صورة PNG واحدة</button><button data-v="parts">أجزاء في مجلد</button></div>
+          <div id="partsOpts" hidden>
+            <label class="inline-sel">حجم الجزء <select id="partSize"><option value="2048">2048 px</option><option value="4096" selected>4096 px</option><option value="8192">8192 px</option></select></label>
+            <label class="inline-sel">صيغة الأجزاء <select id="partFmt"><option value="jpeg">JPG</option><option value="png">PNG</option><option value="webp">WEBP</option></select></label>
+          </div>
+          <div class="kv" id="bigInfo"></div>
+          <p class="tip" id="bigModeTip"></p>
+          <button class="btn primary big" id="bigStart"><span>بدء الاستخراج</span><small id="bigStartSub"></small></button>
+          <div class="big-prog" id="bigProg" hidden>
+            <div class="bar"><i id="bigFill"></i></div>
+            <p id="bigText"></p>
+            <button class="btn ghost danger" id="bigCancel">إلغاء</button>
+          </div>
+          <div class="big-done" id="bigDone" hidden>
+            <p id="bigDoneText"></p>
+            <button class="btn ghost" id="bigWorld">تنزيل World file (إسناد جغرافي)</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- provider modal -->
+  <div class="modal" id="providerModal">
+    <div class="modal-box glass">
+      <div class="modal-head"><h2>إضافة مزوّد خرائط</h2><button class="icon-btn" data-close>×</button></div>
+      <p class="tip">الصق أي واحد من: رابط بلاطات <code>https://…/{z}/{x}/{y}.png</code>، أو JSON، أو كود Leaflet المنسوخ من صفحة <b>leaflet-providers preview</b> كما هو.</p>
+      <input id="providerName" placeholder="اسم (اختياري)">
+      <textarea id="providerText" dir="ltr" rows="7" spellcheck="false" placeholder="var Esri_WorldImagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {&#10;  attribution: 'Tiles &copy; Esri'&#10;});"></textarea>
+      <div class="row"><button class="btn primary" id="providerAddBtn">إضافة</button></div>
+    </div>
+  </div>
+
+  <!-- help modal -->
+  <div class="modal" id="helpModal">
+    <div class="modal-box glass">
+      <div class="modal-head"><h2>طريقة الاستخدام</h2><button class="icon-btn" data-close>×</button></div>
+      <h3 class="help-h">البحث الميداني (تبويب المعالم)</h3>
+      <ol class="steps">
+        <li>أدوات أعلى يسار الخريطة: <b>معلم</b> (نقطة)، <b>مسار</b> (انقر مرتين للإنهاء)، <b>مساحة</b> (انقر على أول نقطة للإغلاق)، <b>قياس</b> سريع.</li>
+        <li>انقر أي عنصر لفتح بطاقته: الاسم، التصنيف، الوصف، حقول بحثية، صور ميدانية، القياسات (DD / DMS / UTM، الطول، المساحة، مقطع الارتفاع).</li>
+        <li>اسحب نقاط العنصر المحدد لتعديل شكله، وكل شيء يُحفظ تلقائياً داخل المتصفح ضمن <b>مشاريع</b>.</li>
+        <li>زر الفأرة الأيمن على الخريطة: إضافة معلم، نسخ الإحداثيات، الارتفاع، استخراج صورة.</li>
+        <li>صدّر إلى KML / GeoJSON / GPX / CSV أو استورد منها بالسحب والإفلات.</li>
+      </ol>
+      <h3 class="help-h">استخراج الصور</h3>
+      <ol class="steps">
+        <li>اختر أداة: <b>4 نقاط حرة</b> (انقر 4 مرات في أي مكان) أو <b>مستطيل</b>/<b>مربع</b> (اضغط واسحب).</li>
+        <li>عدّل التحديد: اسحب الزوايا المرقّمة، أو المقبض الأوسط للتحريك، أو المقبض العلوي للتدوير.</li>
+        <li>اختر الدقة من سلّم <b>z</b> — العدسة أسفل اليسار تعرض البكسلات الحقيقية التي ستحصل عليها.</li>
+        <li>طبّق فلتراً جاهزاً أو اكتب فلتر JSON / JavaScript، أو اسحب ملف ‎.json / .js إلى النافذة.</li>
+        <li>اضغط <b>استخراج الصورة</b>، عاين النتيجة (قبل/بعد) ثم نزّلها PNG أو JPG.</li>
+      </ol>
+      <div class="keys">
+        <div><kbd>Q</kbd> 4 نقاط</div><div><kbd>R</kbd> مستطيل</div><div><kbd>S</kbd> مربع</div>
+        <div><kbd>F</kbd> من العرض</div><div><kbd>Z</kbd> تقريب للتحديد</div><div><kbd>E</kbd> استخراج</div>
+        <div><kbd>[</kbd> <kbd>]</kbd> الدقة</div><div><kbd>1 2 4 8</kbd> تكبير العدسة</div><div><kbd>P</kbd> تثبيت العدسة</div><div><kbd>H</kbd> إخفاء / إظهار اللوحة الجانبية</div>
+        <div><kbd>M</kbd> معلم</div><div><kbd>L</kbd> مسار</div><div><kbd>A</kbd> مساحة</div>
+        <div><kbd>D</kbd> قياس</div><div><kbd>V</kbd> تحديد</div><div><kbd>Ctrl+Z</kbd> تراجع</div>
+        <div><kbd>Backspace</kbd> تراجع نقطة</div><div><kbd>Delete</kbd> مسح</div><div><kbd>Esc</kbd> إلغاء</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- research toolbar -->
+  <div class="fx-toolbar glass" id="fxToolbar">
+    <button data-tool="" class="on" title="تحديد وتعديل (V)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    <button data-tool="point" title="إضافة معلم (M)"><svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.6"/></svg><span>معلم</span></button>
+    <button data-tool="line" title="رسم مسار (L)"><svg viewBox="0 0 24 24"><path d="M4 19c3-1 3-7 7-8s5 3 9-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/></svg><span>مسار</span></button>
+    <button data-tool="area" title="تحديد مساحة (A)"><svg viewBox="0 0 24 24"><path d="M4 8l7-5 9 6-3 11H6z" fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>مساحة</span></button>
+    <button data-tool="ruler" title="قياس مسافة سريع (D)"><svg viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-30 12 12)"/><path d="M8 9l1.5 2.5M11.5 7l1.5 2.5M15 5l1.5 2.5" stroke="currentColor" stroke-width="1.6" transform="rotate(0)"/></svg><span>قياس</span></button>
+    <i class="sep"></i>
+    <button id="fxUndo" title="تراجع (Ctrl+Z)" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="fxRedo" title="إعادة (Ctrl+Y)" disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="fxLabelsBtn" title="إظهار/إخفاء الأسماء على الخريطة"><b>أب</b></button>
+  </div>
+
+  <!-- context menu -->
+  <div class="ctx-menu glass" id="ctxMenu">
+    <div class="ctx-coord mono" id="ctxCoord" dir="ltr"></div>
+    <button data-act="point">📍 إضافة معلم هنا</button>
+    <button data-act="copy">⧉ نسخ الإحداثيات</button>
+    <button data-act="elev">⛰ الارتفاع عن سطح البحر</button>
+    <button data-act="extract">🛰 استخراج صورة لهذا الموقع</button>
+  </div>
+
+  <!-- categories modal -->
+  <div class="modal" id="catModal">
+    <div class="modal-box glass">
+      <div class="modal-head"><h2>تصنيفات المشروع</h2><button class="icon-btn" data-close>×</button></div>
+      <p class="tip">الرمز (إيموجي) واسم التصنيف ولونه. العناصر في تصنيف محذوف تنتقل إلى آخر تصنيف.</p>
+      <div class="cat-rows" id="catRows"></div>
+      <div class="row"><button class="btn ghost" id="catAdd">+ تصنيف</button><span class="grow"></span><button class="btn primary" id="catSave">حفظ</button></div>
+    </div>
+  </div>
+
+  <!-- photo viewer -->
+  <div class="modal" id="photoModal">
+    <div class="modal-box glass photo-box">
+      <div class="modal-head"><h2 id="photoCaption"></h2><button class="icon-btn" data-close>×</button></div>
+      <img id="photoView" alt="">
+    </div>
+  </div>
+
+  <div class="dropzone" id="dropzone"><div>أفلت الملف هنا<small>KML · GPX · GeoJSON · CSV · مشروع · فلتر ‎.json/.js</small></div></div>
+  <div class="toasts" id="toasts"></div>
+  <input type="file" id="fileInput" accept=".json,.js,.geojson,.kml,.gpx,.csv" multiple hidden>
+  <input type="file" id="fxFileInput" accept=".geojson,.json,.kml,.gpx,.csv" multiple hidden>
+
+  <script src="js/i18n.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.js"></script>
+  <script src="js/geo.js"></script>
+  <script src="js/tiles.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/filters.js"></script>
+  <script src="js/selection.js"></script>
+  <script src="js/loupe.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/bigexport.js"></script>
+  <script src="js/features.js"></script>
+  <script src="js/formats.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/features-ui.js"></script>
+  <script src="js/bigexport-ui.js"></script>
+  <script src="js/ui-extras.js"></script>
+</body>
+</html>

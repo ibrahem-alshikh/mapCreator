@@ -1,0 +1,9 @@
+{
+  "name": "حدة وتباين قوي",
+  "steps": [
+    { "type": "autoLevels", "clip": 0.4 },
+    { "type": "sharpen", "amount": 0.7 },
+    { "type": "contrast", "value": 1.15 },
+    { "type": "vibrance", "value": 0.35 }
+  ]
+}

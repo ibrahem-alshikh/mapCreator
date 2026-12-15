@@ -1,0 +1,6 @@
+{
+  "name": "Esri · Clarity (أرشيف أوضح)",
+  "url": "https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  "maxNativeZoom": 19,
+  "attribution": "Tiles &copy; Esri"
+}
