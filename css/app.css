@@ -521,3 +521,32 @@ body.panel-off .leaflet-bottom.leaflet-right { right: 12px; bottom: 12px; }
   #waybackSel { max-width: 105px; }
   #providerSelect { max-width: 190px; }
 }
+
+/* =================== map layout options (result dialog) =================== */
+.result-side { overflow-y: auto; min-height: 0; padding-inline-end: 4px; }
+.lay-box { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: rgba(var(--ink), .03); display: flex; flex-direction: column; gap: 6px; }
+.lay-box[open] { padding-bottom: 10px; }
+.lay-box summary { cursor: pointer; font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.lay-box summary b { font-size: 10.5px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: #04231b; }
+.lay-box summary b:empty { display: none; }
+.lay-box .check { margin: 0; }
+.lay-box .tip { margin: -2px 0 2px; font-size: 11px; }
+.lay-title { display: flex; flex-direction: column; gap: 5px; padding-inline-start: 22px; }
+.lay-title input { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--text); padding: 0 8px; font: inherit; font-size: 12.5px; }
+.lay-foot { gap: 6px; align-items: center; }
+.lay-foot .btn { height: 28px; font-size: 12px; padding: 0 10px; }
+
+/* =================== compass =================== */
+.compass { position: fixed; top: 128px; left: 12px; z-index: 940; border-radius: 16px; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.compass-dial { width: 62px; height: 62px; cursor: grab; touch-action: none; }
+.compass-dial:active { cursor: grabbing; }
+.compass-dial svg { width: 100%; height: 100%; transition: transform .08s linear; }
+.compass .ring { fill: rgba(var(--shade), .25); stroke: var(--line); stroke-width: 2; }
+.compass .ticks path { stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; }
+.compass .n { font: 700 15px 'IBM Plex Sans Arabic', sans-serif; fill: #ff4d5e; text-anchor: middle; dominant-baseline: middle; }
+.compass .needle-n { fill: #ff4d5e; }
+.compass .needle-s { fill: var(--muted); }
+.compass-row { display: flex; align-items: center; gap: 4px; }
+.compass-row .mini { width: 22px; height: 22px; font-size: 13px; }
+.compass-row b { min-width: 34px; text-align: center; font-size: 11.5px; color: var(--muted); }
+.compass.rotated .compass-row b { color: var(--amber); }

@@ -128,18 +128,20 @@
       if (errs.length) MC.toast('تحذير الفلاتر: ' + errs[0], 'err');
     }
 
+    // geo → output-pixel mapping (annotations, map layout elements)
+    const z = opts.zoom;
+    let toPx;
+    if (opts.crop === 'warp' && !plan.axis) {
+      const inv = G.invertH(G.squareToQuad(Q)), ow = out.width, oh = out.height;
+      toPx = (lat, lng) => {
+        const p = G.project(lat, lng, z), uv = inv(p.x - minX, p.y - minY);
+        return { x: uv.u * ow, y: uv.v * oh };
+      };
+    } else toPx = (lat, lng) => { const p = G.project(lat, lng, z); return { x: p.x - minX, y: p.y - minY }; };
+
     // research annotations (landmarks, paths, areas) drawn crisp on top of the filtered image
     if (opts.drawFx && MC.Fx && MC.Fx.project && MC.Fx.project.features.length) {
       onProgress({ phase: 'annotate' });
-      const z = opts.zoom;
-      let toPx;
-      if (opts.crop === 'warp' && !plan.axis) {
-        const inv = G.invertH(G.squareToQuad(Q));
-        toPx = (lat, lng) => {
-          const p = G.project(lat, lng, z), uv = inv(p.x - minX, p.y - minY);
-          return { x: uv.u * out.width, y: uv.v * out.height };
-        };
-      } else toPx = (lat, lng) => { const p = G.project(lat, lng, z); return { x: p.x - minX, y: p.y - minY }; };
       const actx = out.getContext('2d');
       if (opts.crop === 'mask' && !plan.axis) {
         actx.save();
@@ -153,7 +155,7 @@
     }
 
     if (opts.stamp) stamp(out, prov);
-    return { canvas: out, before, plan, failed };
+    return { canvas: out, before, plan, failed, toPx };
   };
 
   function frame() { return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); }
@@ -207,9 +209,10 @@
   }
 
   // Georeferencing side-cars
-  E.worldFile = function (plan) {
+  // off: {ox, oy} pixels the map sits inside a layout frame (title band / margins)
+  E.worldFile = function (plan, off) {
     const r = G.projRes(plan.z);
-    const X = plan.minX * r - G.HALF, Y = G.HALF - plan.minY * r;
+    const X = (plan.minX - (off ? off.ox : 0)) * r - G.HALF, Y = G.HALF - (plan.minY - (off ? off.oy : 0)) * r;
     return [r, 0, 0, -r, X + r / 2, Y - r / 2].map((v) => v.toFixed(10)).join('\n') + '\n';
   };
   E.geojson = function (pts, plan, opts, size) {

@@ -183,6 +183,24 @@
     </div>
   </aside>
 
+  <!-- compass: shows north, drag to rotate the map, click to reset -->
+  <div class="compass glass" id="compass">
+    <div class="compass-dial" id="compassDial" title="اسحب لتدوير الخريطة — انقر للعودة إلى الشمال">
+      <svg viewBox="0 0 100 100" id="compassRose">
+        <circle cx="50" cy="50" r="46" class="ring"/>
+        <g class="ticks"><path d="M50 6v8M50 86v8M6 50h8M86 50h8"/></g>
+        <text x="50" y="25" class="n">N</text>
+        <path d="M50 30 L58 50 L50 47 L42 50Z" class="needle-n"/>
+        <path d="M50 70 L58 50 L50 53 L42 50Z" class="needle-s"/>
+      </svg>
+    </div>
+    <div class="compass-row">
+      <button class="mini" id="rotL" title="تدوير 15° عكس عقارب الساعة">⟲</button>
+      <b id="bearingVal" dir="ltr">0°</b>
+      <button class="mini" id="rotR" title="تدوير 15° مع عقارب الساعة">⟳</button>
+    </div>
+  </div>
+
   <!-- the resolution loupe (bottom-left) -->
   <div class="loupe glass" id="loupe" dir="rtl">
     <div class="loupe-head">
@@ -230,6 +248,28 @@
         <div class="stage" id="stage" title="انقر مرتين للعرض بالحجم الحقيقي"></div>
         <aside class="result-side">
           <div class="kv" id="resultInfo"></div>
+          <details class="lay-box" id="layBox" open>
+            <summary>عناصر الخريطة <b id="layCount"></b></summary>
+            <label class="check"><input type="checkbox" data-lay="title"> العنوان والعنوان الفرعي</label>
+            <div class="lay-title" id="layTitleRow">
+              <input id="layTitle" placeholder="عنوان الخريطة (افتراضياً اسم المشروع)">
+              <input id="laySub" placeholder="عنوان فرعي (اختياري)">
+            </div>
+            <label class="check"><input type="checkbox" data-lay="north"> سهم الشمال (البوصلة)</label>
+            <label class="check"><input type="checkbox" data-lay="scale"> مقياس الرسم</label>
+            <label class="check"><input type="checkbox" data-lay="legend"> مفتاح الخريطة</label>
+            <p class="tip" id="layLegendTip" hidden>المفتاح يظهر عند تفعيل «رسم المعالم والمسارات والمساحات على الصورة» قبل الاستخراج</p>
+            <label class="check"><input type="checkbox" data-lay="grid"> شبكة الإحداثيات</label>
+            <label class="check"><input type="checkbox" data-lay="frame"> إطار الخريطة</label>
+            <label class="check"><input type="checkbox" data-lay="inset"> خريطة الموقع المصغرة</label>
+            <label class="check"><input type="checkbox" data-lay="meta"> المصدر والبيانات الوصفية</label>
+            <p class="tip">الدقة، الأبعاد الأرضية، المساحة، المركز، ارتفاعه، اتجاه الشمال، نظام الإحداثيات</p>
+            <div class="row lay-foot">
+              <div class="seg tiny" id="layPaper"><button data-paper="light">ورق فاتح</button><button data-paper="dark">داكن</button></div>
+              <button class="btn ghost" id="layAll">الكل</button>
+              <button class="btn ghost" id="layNone">لا شيء</button>
+            </div>
+          </details>
           <label class="slider" id="cmpBox"><span>قبل / بعد</span><input type="range" id="cmpRange" min="0" max="100" dir="ltr"></label>
           <button class="btn primary big" id="dlImage"><span>تنزيل الصورة</span><small id="dlFmt"></small></button>
           <div class="row wrap">
@@ -318,7 +358,7 @@
       <div class="keys">
         <div><kbd>Q</kbd> 4 نقاط</div><div><kbd>R</kbd> مستطيل</div><div><kbd>S</kbd> مربع</div>
         <div><kbd>F</kbd> من العرض</div><div><kbd>Z</kbd> تقريب للتحديد</div><div><kbd>E</kbd> استخراج</div>
-        <div><kbd>[</kbd> <kbd>]</kbd> الدقة</div><div><kbd>1 2 4 8</kbd> تكبير العدسة</div><div><kbd>P</kbd> تثبيت العدسة</div><div><kbd>H</kbd> إخفاء / إظهار اللوحة الجانبية</div>
+        <div><kbd>[</kbd> <kbd>]</kbd> الدقة</div><div><kbd>1 2 4 8</kbd> تكبير العدسة</div><div><kbd>P</kbd> تثبيت العدسة</div><div><kbd>H</kbd> إخفاء / إظهار اللوحة الجانبية</div><div><kbd>Shift</kbd> + العجلة تدوير الخريطة</div><div><kbd>N</kbd> إعادة الشمال للأعلى</div>
         <div><kbd>M</kbd> معلم</div><div><kbd>L</kbd> مسار</div><div><kbd>A</kbd> مساحة</div>
         <div><kbd>D</kbd> قياس</div><div><kbd>V</kbd> تحديد</div><div><kbd>Ctrl+Z</kbd> تراجع</div>
         <div><kbd>Backspace</kbd> تراجع نقطة</div><div><kbd>Delete</kbd> مسح</div><div><kbd>Esc</kbd> إلغاء</div>
@@ -373,6 +413,7 @@
 
   <script src="js/i18n.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate.js"></script>
   <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.js"></script>
   <script src="js/geo.js"></script>
   <script src="js/tiles.js"></script>
@@ -381,6 +422,7 @@
   <script src="js/selection.js"></script>
   <script src="js/loupe.js"></script>
   <script src="js/export.js"></script>
+  <script src="js/layout.js"></script>
   <script src="js/bigexport.js"></script>
   <script src="js/features.js"></script>
   <script src="js/formats.js"></script>

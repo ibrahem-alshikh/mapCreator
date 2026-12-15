@@ -40,6 +40,7 @@ return h.map(img, (r, g, b) => {
     saveT = setTimeout(() => {
       const c = map.getCenter();
       st.view = { lat: c.lat, lng: c.lng, z: map.getZoom() };
+      st.bearing = map.getBearing ? Math.round(map.getBearing() * 10) / 10 : 0;
       st.selection = S.pts.length === 4 ? S.toJSON() : null;
       try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* quota */ }
     }, 300);
@@ -61,11 +62,54 @@ return h.map(img, (r, g, b) => {
   };
 
   // ---- map -----------------------------------------------------------------
-  const map = L.map('map', { zoomControl: false, maxZoom: 22, minZoom: 2, worldCopyJump: true, attributionControl: true })
-    .setView([st.view.lat, st.view.lng], st.view.z);
+  const canRotate = !!(L.Map.prototype.setBearing);
+  const map = L.map('map', {
+    zoomControl: false, maxZoom: 22, minZoom: 2, worldCopyJump: true, attributionControl: true,
+    rotate: canRotate, bearing: canRotate ? st.bearing || 0 : 0, rotateControl: false, touchRotate: canRotate, shiftKeyRotate: canRotate,
+  }).setView([st.view.lat, st.view.lng], st.view.z);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   MC.map = map;
+
+  // ---- compass & map rotation --------------------------------------------------
+  const norm = (a) => ((a % 360) + 540) % 360 - 180; // -180..180
+  function showBearing() {
+    const b = map.getBearing ? map.getBearing() : 0;
+    $('#compassRose').style.transform = 'rotate(' + -b + 'deg)';
+    $('#bearingVal').textContent = Math.round(norm(b)) + '°';
+    $('#compass').classList.toggle('rotated', Math.abs(norm(b)) > 0.5);
+  }
+  let rotAnim = null;
+  function rotateTo(target) {
+    if (!canRotate) return;
+    cancelAnimationFrame(rotAnim);
+    const from = map.getBearing(), delta = norm(target - from), t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 350), e = 1 - Math.pow(1 - k, 3);
+      map.setBearing(from + delta * e);
+      if (k < 1) rotAnim = requestAnimationFrame(step); else save();
+    };
+    rotAnim = requestAnimationFrame(step);
+  }
+  MC.rotateTo = rotateTo;
+  if (canRotate) {
+    map.on('rotate', showBearing);
+    $('#rotL').addEventListener('click', () => rotateTo(map.getBearing() - 15));
+    $('#rotR').addEventListener('click', () => rotateTo(map.getBearing() + 15));
+    // drag the dial to rotate, click (no drag) to reset north
+    const dial = $('#compassDial');
+    let drag = null;
+    const angleOf = (e) => { const r = dial.getBoundingClientRect(); return (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180) / Math.PI; };
+    dial.addEventListener('pointerdown', (e) => { drag = { a: angleOf(e), b: map.getBearing(), moved: false }; dial.setPointerCapture(e.pointerId); e.preventDefault(); });
+    dial.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const d = norm(angleOf(e) - drag.a);
+      if (Math.abs(d) > 2) drag.moved = true;
+      if (drag.moved) map.setBearing(drag.b - d);
+    });
+    dial.addEventListener('pointerup', () => { if (drag && !drag.moved) rotateTo(0); else save(); drag = null; });
+    showBearing();
+  } else $('#compass').hidden = true;
 
   let baseLayer = null;
   function setBase() {
@@ -641,6 +685,9 @@ return h.map(img, (r, g, b) => {
         else if (p.phase === 'annotate') $('#progText').textContent = 'رسم المعالم والمسارات…';
       }, abort.signal);
       m.classList.remove('busy');
+      result.opts = opts;
+      result.pts = S.pts.slice();
+      result.raw = { canvas: result.canvas, before: result.before };
       showResult(result, (performance.now() - t0) / 1000);
     } catch (e) {
       if (e.name === 'AbortError') { MC.toast('أُلغي الاستخراج'); closeModal('#exportModal'); }
@@ -652,9 +699,79 @@ return h.map(img, (r, g, b) => {
   }
   $('#cancelExport').addEventListener('click', () => { if (abort) abort.abort(); });
 
+  // ---- map layout elements (title, north arrow, scale, legend, grid, frame, inset, metadata) ----
+  const LAYDEF = { title: false, titleText: '', subText: '', north: false, scale: false, legend: false, grid: false, frame: false, inset: false, meta: false, paper: 'light' };
+  st.layout = Object.assign({}, LAYDEF, st.layout || {});
+  let layData = null;
+  function syncLayoutUI() {
+    $$('#layBox [data-lay]').forEach((c) => (c.checked = !!st.layout[c.dataset.lay]));
+    $('#layTitle').value = st.layout.titleText;
+    $('#laySub').value = st.layout.subText;
+    $('#layTitleRow').hidden = !st.layout.title;
+    $$('#layPaper button').forEach((b) => b.classList.toggle('on', b.dataset.paper === st.layout.paper));
+    const noFx = result && result.opts && !result.opts.drawFx;
+    $('#layLegendTip').hidden = !noFx;
+    $('#layCount').textContent = MC.Lay.KEYS.filter((k) => st.layout[k]).length || '';
+  }
+  function layoutRefresh() {
+    if (!result || !result.raw) return;
+    const L = st.layout;
+    result.canvas = result.raw.canvas;
+    result.before = result.raw.before;
+    result.offset = null;
+    if (MC.Lay.any(L) && layData) {
+      try {
+        const a = MC.Lay.compose(result.raw.canvas, layData, L);
+        result.canvas = a.canvas;
+        result.offset = { ox: a.ox, oy: a.oy };
+        result.before = result.raw.before ? MC.Lay.compose(result.raw.before, layData, L).canvas : null;
+      } catch (e) {
+        console.error(e);
+        MC.toast('تعذّر رسم عناصر الخريطة: ' + e.message, 'err');
+      }
+    }
+    renderStage(result);
+  }
+  $('#layBox').addEventListener('change', (e) => {
+    const k = e.target.dataset.lay;
+    if (!k) return;
+    st.layout[k] = e.target.checked;
+    syncLayoutUI(); layoutRefresh(); save();
+  });
+  let layT;
+  ['#layTitle', '#laySub'].forEach((id) => $(id).addEventListener('input', () => {
+    st.layout.titleText = $('#layTitle').value;
+    st.layout.subText = $('#laySub').value;
+    clearTimeout(layT);
+    layT = setTimeout(() => { layoutRefresh(); save(); }, 250);
+  }));
+  $('#layPaper').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-paper]');
+    if (!b) return;
+    st.layout.paper = b.dataset.paper;
+    syncLayoutUI(); layoutRefresh(); save();
+  });
+  $('#layAll').addEventListener('click', () => { MC.Lay.KEYS.forEach((k) => (st.layout[k] = true)); syncLayoutUI(); layoutRefresh(); save(); });
+  $('#layNone').addEventListener('click', () => { MC.Lay.KEYS.forEach((k) => (st.layout[k] = false)); syncLayoutUI(); layoutRefresh(); save(); });
+  syncLayoutUI();
+
   function showResult(r, secs) {
     const m = $('#exportModal');
     m.classList.add('done');
+    layData = null;
+    if (r.toPx && r.raw) {
+      layData = MC.Lay.prepare(r, r.pts, r.opts, (what) => {
+        if (result !== r) return;
+        const L = st.layout;
+        if ((what === 'inset' && L.inset) || (what === 'elev' && L.meta) || (what === 'font' && MC.Lay.any(L))) layoutRefresh();
+      });
+    }
+    syncLayoutUI();
+    r.secs = secs;
+    if (MC.Lay.any(st.layout) && layData) layoutRefresh(); else renderStage(r);
+  }
+  function renderStage(r) {
+    const secs = r.secs || 0;
     const stage = $('#stage');
     stage.innerHTML = '';
     stage.classList.remove('actual');
@@ -728,7 +845,7 @@ return h.map(img, (r, g, b) => {
   $('#dlWorld').addEventListener('click', () => {
     if (!result) return;
     const ext = st.fmt === 'png' ? 'pgw' : st.fmt === 'jpeg' ? 'jgw' : 'wld';
-    download(new Blob([E.worldFile(result.plan)], { type: 'text/plain' }), baseName() + '.' + ext);
+    download(new Blob([E.worldFile(result.plan, result.offset)], { type: 'text/plain' }), baseName() + '.' + ext);
     MC.toast('ملف الإسناد الجغرافي (EPSG:3857) — ضعه بجانب الصورة بنفس الاسم');
   });
   $('#copyImg').addEventListener('click', () => {
@@ -844,6 +961,7 @@ return h.map(img, (r, g, b) => {
     if (k === '[' || k === '-') { setZoom(st.zoom - 1); return; }
     if (k === 'p') { $('#loupePin').click(); return; }
     if (k === 'h') { MC.togglePanel(); return; }
+    if (k === 'n') { MC.rotateTo(0); return; }
     if (['1', '2', '4', '8'].includes(k)) { $('#loupe [data-mag="' + k + '"]').click(); }
   });
 
