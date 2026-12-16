@@ -10,19 +10,48 @@
   // ---- Overpass with fallback servers (the first that answers moves to the front) --------------
   const EPS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  // Servers are often busy: start the best-known one, then (every 4 s, or as soon as one fails)
+  // the next, and take the first real JSON answer. Each request gives up after 30 s.
   OSM.overpass = async function (q, signal) {
-    let last = new Error('Overpass');
-    for (const ep of EPS.slice()) {
-      try {
-        const r = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const d = await r.json();
-        if (EPS[0] !== ep) { EPS.splice(EPS.indexOf(ep), 1); EPS.unshift(ep); }
-        return d;
-      } catch (e) { if (e.name === 'AbortError') throw e; last = e; }
+    const t0 = Date.now();
+    try { return await race(q, signal); } catch (e) {
+      if (e.name === 'AbortError' || Date.now() - t0 > 8000) throw e;
+      await new Promise((r) => setTimeout(r, 2500));
+      if (signal && signal.aborted) throw new DOMException('aborted', 'AbortError');
+      return race(q, signal);
     }
-    throw last;
   };
+  function race(q, signal) {
+    return new Promise((resolve, reject) => {
+      const order = EPS.slice(), ctrls = [];
+      let started = 0, failed = 0, done = false, timer = null, last = new Error('Overpass');
+      const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); ctrls.forEach((c) => c.abort()); fn(v); };
+      if (signal) signal.addEventListener('abort', () => finish(reject, new DOMException('aborted', 'AbortError')), { once: true });
+      const next = () => {
+        if (done || started >= order.length) return;
+        const ep = order[started++], c = new AbortController(), kill = setTimeout(() => c.abort(), 30000);
+        ctrls.push(c);
+        clearTimeout(timer);
+        timer = setTimeout(next, 4000);
+        fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: c.signal })
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then((d) => {
+            if (!d || !Array.isArray(d.elements)) throw new Error('bad answer');
+            if (d.remark && /error|timed out/i.test(d.remark) && !d.elements.length) throw new Error(d.remark);
+            EPS.splice(EPS.indexOf(ep), 1); EPS.unshift(ep); // remember the server that answered
+            finish(resolve, d);
+          })
+          .catch((e) => {
+            clearTimeout(kill);
+            if (done) return;
+            last = e;
+            if (++failed >= order.length) finish(reject, last);
+            else next();
+          });
+      };
+      next();
+    });
+  }
 
   // ---- geometry helpers ([lng, lat] like GeoJSON) ---------------------------------------------
   const ll = (c) => L.latLng(c[1], c[0]);
@@ -70,6 +99,9 @@
     return { k: g.type === 'Point' ? 'place' : 'area', label: 'معلم', color: '#ffd166' };
   }
 
+  // two pieces belong together when their boxes are within ~15 km of each other
+  const near = (a, b) => !(b.getSouth() > a.getNorth() + 0.14 || b.getNorth() < a.getSouth() - 0.14 || b.getWest() > a.getEast() + 0.14 || b.getEast() < a.getWest() - 0.14);
+
   // ---- search (Nominatim with shapes); pieces of the same wadi come back as one result -------------
   OSM.search = async function (q, signal) {
     const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&polygon_geojson=1&polygon_threshold=0.00003&accept-language=ar,en&q=' + encodeURIComponent(q);
@@ -80,9 +112,11 @@
       const kind = kindOf(it.category, it.type, it.geojson);
       const line = /LineString/.test(it.geojson.type);
       const key = line ? name + '|' + it.category : null;
-      if (key && byKey.has(key)) {
-        const g = byKey.get(key);
+      const pb = line ? L.geoJSON(it.geojson).getBounds() : null;
+      const g = key && (byKey.get(key) || []).find((x) => near(x._b, pb));
+      if (g) {
         g.geojson.coordinates.push(...linesOf(it.geojson));
+        g._b.extend(pb);
         g.pieces++;
         g.osm.push(it.osm_type + '/' + it.osm_id);
         return;
@@ -92,7 +126,7 @@
         geojson: line ? { type: 'MultiLineString', coordinates: linesOf(it.geojson).slice() } : it.geojson,
         pieces: 1, osm: [it.osm_type + '/' + it.osm_id],
       };
-      if (key) byKey.set(key, item);
+      if (key) { Object.defineProperty(item, '_b', { value: L.latLngBounds(pb.getSouthWest(), pb.getNorthEast()), writable: true }); byKey.set(key, (byKey.get(key) || []).concat([item])); }
       out.push(item);
     });
     return out;
@@ -184,41 +218,81 @@
   };
 
   // fetch every piece of the wadi with that name around what we already have (grows up to 3 times)
+  const fullCache = new Map(); // wadis already completed this session
+  const cacheKey = (item) => { const c = L.geoJSON(item.geojson).getBounds().getCenter(); return item.name + '|' + c.lat.toFixed(1) + ',' + c.lng.toFixed(1); };
+
+  // Overpass: grow outward from what we have, ~15 km per round (max ~3° across, 6 rounds)
+  async function viaOverpass(item, name, signal, onGrow) {
+    const ids = new Set(), lines = [];
+    let b = L.geoJSON(item.geojson).getBounds();
+    for (let round = 0; round < 6; round++) {
+      const P = 0.14, S = Math.max(b.getSouth() - P, b.getNorth() - 3), N = Math.min(b.getNorth() + P, b.getSouth() + 3);
+      const W = Math.max(b.getWest() - P, b.getEast() - 3), E = Math.min(b.getEast() + P, b.getWest() + 3);
+      const bb = [S, W, N, E].map((v) => v.toFixed(5)).join(',');
+      const d = await OSM.overpass('[out:json][timeout:25];(way["waterway"]["name"="' + name + '"](' + bb + ');way["natural"="valley"]["name"="' + name + '"](' + bb + '););out geom;', signal);
+      let added = 0;
+      d.elements.forEach((e) => {
+        if (ids.has(e.id) || !e.geometry) return;
+        ids.add(e.id); added++;
+        lines.push(e.geometry.map((p) => [p.lon, p.lat]));
+      });
+      if (!lines.length) break;
+      const nb = L.geoJSON({ type: 'MultiLineString', coordinates: lines }).getBounds();
+      if (!added || nb.equals(b)) break;
+      b = nb;
+      onGrow(lines);
+    }
+    return lines;
+  }
+  // Nominatim: every piece with that name inside a box around the wadi (up to 40)
+  async function viaNominatim(item, signal) {
+    const b = L.geoJSON(item.geojson).getBounds().pad(0.25), P = 0.2;
+    const vb = [b.getWest() - P, b.getNorth() + P, b.getEast() + P, b.getSouth() - P].map((v) => v.toFixed(4)).join(',');
+    const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&bounded=1&polygon_geojson=1&polygon_threshold=0.00003&viewbox=' + vb + '&q=' + encodeURIComponent(item.name);
+    const list = await (await fetch(u, { signal })).json();
+    const lines = [];
+    list.forEach((it) => { if ((it.name || '') === item.name && /LineString/.test(it.geojson.type)) lines.push(...linesOf(it.geojson)); });
+    return lines;
+  }
+
   async function complete(item) {
     if (completeAbort) completeAbort.abort();
     completeAbort = new AbortController();
     const signal = completeAbort.signal;
-    render('<i class="spin"></i>' + t('جارٍ جلب الوادي كاملاً من OpenStreetMap…'));
+    const key = cacheKey(item);
+    if (fullCache.has(key)) {
+      item.geojson = { type: 'MultiLineString', coordinates: fullCache.get(key) };
+      item.pieces = item.geojson.coordinates.length; item.full = true;
+      draw(item); render('✓ ' + t('اكتمل الوادي') + ' — ' + t('عدد القطع') + ': ' + item.pieces);
+      return;
+    }
+    const busy = (n) => render('<i class="spin"></i>' + t('جارٍ جلب الوادي كاملاً من OpenStreetMap…') + (n ? ' (' + n + ')' : ''));
+    busy();
     const name = item.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    try {
-      let ids = new Set(), lines = [], b = L.geoJSON(item.geojson).getBounds();
-      for (let round = 0; round < 3; round++) {
-        const pad = Math.max(0.25, Math.max(b.getNorth() - b.getSouth(), b.getEast() - b.getWest()) * 0.6);
-        const bb = [b.getSouth() - pad, b.getWest() - pad, b.getNorth() + pad, b.getEast() + pad].map((v) => v.toFixed(5)).join(',');
-        const d = await OSM.overpass('[out:json][timeout:40];(way["waterway"]["name"="' + name + '"](' + bb + ');way["natural"="valley"]["name"="' + name + '"](' + bb + '););out geom;', signal);
-        let added = 0;
-        d.elements.forEach((e) => {
-          if (ids.has(e.id) || !e.geometry) return;
-          ids.add(e.id); added++;
-          lines.push(e.geometry.map((p) => [p.lon, p.lat]));
-        });
-        if (!lines.length) break;
-        const nb = L.geoJSON({ type: 'MultiLineString', coordinates: lines }).getBounds();
-        if (!added || nb.equals(b)) break;
-        b = nb;
-      }
-      if (signal.aborted || cur !== item) return;
-      if (lines.length > (item.geojson.coordinates.length || 0)) {
-        item.geojson = { type: 'MultiLineString', coordinates: lines };
-        item.pieces = lines.length;
-      }
-      item.full = true;
+    // show whichever source brings more pieces, as soon as it does
+    const better = (lines) => {
+      if (signal.aborted || cur !== item || !lines || lines.length <= item.geojson.coordinates.length) return false;
+      item.geojson = { type: 'MultiLineString', coordinates: lines.slice() };
+      item.pieces = lines.length;
       draw(item);
-      render('✓ ' + t('اكتمل الوادي') + ' — ' + item.pieces + ' ' + t('جزءاً من الخريطة'));
+      return true;
+    };
+    const nom = viaNominatim(item, signal).then((l) => { if (better(l)) busy(l.length); return l; }).catch(() => null);
+    let over = null;
+    try { over = await viaOverpass(item, name, signal, (l) => { if (better(l)) busy(l.length); }); } catch (e) { if (e.name === 'AbortError') return; }
+    const nl = await nom;
+    if (signal.aborted || cur !== item) return;
+    if (over && over.length) better(over);
+    else if (nl && nl.length) better(nl);
+    const ok = (over && over.length) || (nl && nl.length);
+    if (ok) {
+      item.full = true;
+      fullCache.set(key, item.geojson.coordinates);
+      draw(item);
+      render('✓ ' + t('اكتمل الوادي') + ' — ' + t('عدد القطع') + ': ' + item.pieces + (over && over.length ? '' : ' · ' + t('من البحث الموسّع (خوادم Overpass مشغولة)')));
       zoom();
-    } catch (e) {
-      if (e.name === 'AbortError' || cur !== item) return;
-      render('<span class="bad">' + t('تعذّر جلب الوادي كاملاً (خوادم OpenStreetMap مشغولة) — يُعرض ما وُجد في البحث') + '</span>');
+    } else {
+      render('<span class="bad">' + t('تعذّر جلب الوادي كاملاً (خوادم OpenStreetMap مشغولة) — يُعرض ما وُجد في البحث') + '</span> ' + t('اضغط «الوادي كاملاً» لإعادة المحاولة'));
     }
   }
 
