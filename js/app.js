@@ -23,7 +23,7 @@ return h.map(img, (r, g, b) => {
     crop: 'warp', fmt: 'png', quality: 92, incLabels: false, stamp: false, transparent: true, bg: '#ffffff',
     quick: {}, filter: { name: 'أصلي', steps: [] }, presetId: 'none', userPresets: [], userProviders: [],
     mapPreview: true, view: { lat: 21.4925, lng: 39.2468, z: 13 }, selection: null, mode: 'rect',
-    tab: 'features', overlays: null, panelOff: false, waybackRel: null, drawFx: false, drawFxLabels: true, fxLabels: true, coordFmt: 'dd',
+    tab: 'features', overlays: null, panelOff: false, loupeSize: 'large', waybackRel: null, drawFx: false, drawFxLabels: true, fxLabels: true, coordFmt: 'dd',
   };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { saved = {}; }
@@ -194,10 +194,22 @@ return h.map(img, (r, g, b) => {
     document.body.classList.toggle('panel-off', off);
     $('#panelBtn').classList.toggle('on', off);
     $('#panelBtn').title = off ? 'إظهار اللوحة الجانبية (H)' : 'إخفاء اللوحة الجانبية (H)';
+    $('#panelHandle').title = off ? 'إظهار اللوحة الجانبية (H)' : 'طي اللوحة الجانبية (H)';
     setTimeout(() => map.invalidateSize(), 50);
     save();
   }
   $('#panelBtn').addEventListener('click', () => setPanel(!st.panelOff));
+  $('#panelHandle').addEventListener('click', () => setPanel(!st.panelOff));
+  // keep the search truly centred: both side columns as wide as the wider group
+  const sideRO = new ResizeObserver(() => {
+    const w = Math.max($('.topbar .brand').offsetWidth, $('.topbar .top-actions').offsetWidth);
+    document.querySelector('.topbar').style.setProperty('--side', w + 'px');
+  });
+  sideRO.observe($('.topbar .brand'));
+  sideRO.observe($('.topbar .top-actions'));
+  // no slide animation on first paint
+  document.body.classList.add('no-anim');
+  setTimeout(() => document.body.classList.remove('no-anim'), 400);
   MC.togglePanel = () => setPanel(!st.panelOff);
   setPanel(!!st.panelOff);
 
@@ -882,7 +894,24 @@ return h.map(img, (r, g, b) => {
   });
   $('#loupePin').addEventListener('click', () => $('#loupePin').classList.toggle('on', Lp.togglePin()));
   $('#loupe').addEventListener('wheel', (e) => { e.preventDefault(); setZoom(st.zoom + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
-  $('#loupeCollapse').addEventListener('click', () => $('#loupe').classList.toggle('collapsed'));
+  // loupe: collapsed (title bar) · small (half) · large
+  function setLoupeSize(size) {
+    st.loupeSize = size;
+    const el = $('#loupe'), px = size === 'small' ? 144 : 288;
+    el.classList.toggle('collapsed', size === 'collapsed');
+    el.classList.toggle('small', size === 'small');
+    const cv = $('#loupeCanvas');
+    if (cv.width !== px) { cv.width = px; cv.height = px; }
+    $('#loupeCollapse').textContent = size === 'collapsed' ? '+' : '–';
+    $('#loupeCollapse').title = size === 'collapsed' ? 'إظهار العدسة' : 'طي العدسة';
+    $('#loupeSize').title = size === 'small' ? 'حجم أكبر' : 'حجم أصغر';
+    $('#loupeSize').classList.toggle('on', size === 'small');
+    if (size !== 'collapsed') { st.loupeOpen = size; Lp.update && Lp.update(); }
+    save();
+  }
+  $('#loupeCollapse').addEventListener('click', () => setLoupeSize(st.loupeSize === 'collapsed' ? st.loupeOpen || 'large' : 'collapsed'));
+  $('#loupeSize').addEventListener('click', () => setLoupeSize(st.loupeSize === 'small' ? 'large' : 'small'));
+  setLoupeSize(st.loupeSize || 'large');
   map.on('click', (e) => {
     if (Lp.pinned && !S.drawing) { Lp.pinAt = e.latlng; Lp.update(); }
   });

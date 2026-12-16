@@ -97,7 +97,41 @@
   };
 
   // Render output pixels [ox, ox+bw) × [oy, oy+bh) → canvas bw×bh
+  // geo → output-pixel mapping of a job (map image coordinates, no layout margins)
+  BX.toPx = function (job) {
+    const { minX, minY } = job.plan, z = job.z;
+    return job.warp
+      ? (lat, lng) => { const p = G.project(lat, lng, z), uv = job.Hinv(p.x - minX, p.y - minY); return { x: uv.u * job.outW, y: uv.v * job.outH }; }
+      : (lat, lng) => { const p = G.project(lat, lng, z); return { x: p.x - minX, y: p.y - minY }; };
+  };
+
+  // Wrap a job so the whole page (title band, frame, grid labels, metadata) is produced:
+  // blocks outside the map are paper, blocks over it render the map, and every block
+  // gets its share of the layout elements drawn on top.
+  BX.withLayout = function (job, d, o) {
+    const g = MC.Lay.geometry(job.outW, job.outH, d, o);
+    return Object.assign({}, job, { outW: g.CW, outH: g.CH, offX: g.left, offY: g.top, layout: { inner: job, d, o, g } });
+  };
+  async function renderLayoutBlock(job, ox, oy, bw, bh, cache, signal, extra) {
+    const { inner, d, o, g } = job.layout;
+    const cv = canvas(bw, bh), ctx = cv.getContext('2d');
+    if (g.paperNeeded) { ctx.fillStyle = g.C.paper; ctx.fillRect(0, 0, bw, bh); }
+    const ix0 = Math.max(ox, g.left), iy0 = Math.max(oy, g.top);
+    const ix1 = Math.min(ox + bw, g.left + inner.outW), iy1 = Math.min(oy + bh, g.top + inner.outH);
+    if (ix1 > ix0 && iy1 > iy0) {
+      const part = await BX.renderBlock(inner, ix0 - g.left, iy0 - g.top, ix1 - ix0, iy1 - iy0, cache, signal, extra);
+      ctx.clearRect(ix0 - ox, iy0 - oy, ix1 - ix0, iy1 - iy0);
+      ctx.drawImage(part, ix0 - ox, iy0 - oy);
+    }
+    ctx.save();
+    ctx.translate(-ox, -oy);
+    MC.Lay.drawOverlay(ctx, d, o, g);
+    ctx.restore();
+    return cv;
+  }
+
   BX.renderBlock = async function (job, ox, oy, bw, bh, cache, signal, extra = {}) {
+    if (job.layout) return renderLayoutBlock(job, ox, oy, bw, bh, cache, signal, extra);
     const m = job.margin, X0 = ox - m, Y0 = oy - m, BW = bw + 2 * m, BH = bh + 2 * m;
     const cv = canvas(BW, BH);
     const ctx = cv.getContext('2d', { willReadFrequently: true });
@@ -306,7 +340,7 @@
         await sink.file(name, blob);
         stats.bytes += blob.size;
         if (geo) {
-          const X = (job.plan.minX + ox) * res - G.HALF, Y = G.HALF - (job.plan.minY + oy) * res;
+          const X = (job.plan.minX - (job.offX || 0) + ox) * res - G.HALF, Y = G.HALF - (job.plan.minY - (job.offY || 0) + oy) * res;
           await sink.file(name.replace(/\.\w+$/, '.' + wext), new Blob([[res, 0, 0, -res, X + res / 2, Y - res / 2].map((v) => v.toFixed(10)).join('\n') + '\n']));
         }
         parts.push({ name, ox, oy, pw, ph });
@@ -315,7 +349,7 @@
       const bands = job.transparent && opts.partFmt === 'png' ? 4 : 3, colors = ['Red', 'Green', 'Blue', 'Alpha'];
       let vrt = '<VRTDataset rasterXSize="' + job.outW + '" rasterYSize="' + job.outH + '">\n';
       if (geo) {
-        const X = job.plan.minX * res - G.HALF, Y = G.HALF - job.plan.minY * res;
+        const X = (job.plan.minX - (job.offX || 0)) * res - G.HALF, Y = G.HALF - (job.plan.minY - (job.offY || 0)) * res;
         vrt += '  <SRS>EPSG:3857</SRS>\n  <GeoTransform>' + [X, res, 0, Y, 0, -res].map((v) => v.toFixed(10)).join(', ') + '</GeoTransform>\n';
       }
       for (let b = 1; b <= bands; b++) {

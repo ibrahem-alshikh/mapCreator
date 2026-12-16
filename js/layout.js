@@ -50,9 +50,13 @@
     }
 
     // background: fonts, centre elevation, locator map
-    (async () => { try { await document.fonts.load('600 20px "IBM Plex Sans Arabic"'); onReady && onReady('font'); } catch (e) {} })();
-    MC.Fx.elevation([c]).then((e) => { d.elev = e[0]; onReady && onReady('elev'); }).catch(() => {});
-    buildInset(d, 512).then((ins) => { d.inset = ins; onReady && onReady('inset'); }).catch(() => {});
+    const jobs = [
+      (async () => { try { await document.fonts.load('600 20px "IBM Plex Sans Arabic"'); onReady && onReady('font'); } catch (e) {} })(),
+      MC.Fx.elevation([c]).then((e) => { d.elev = e[0]; onReady && onReady('elev'); }).catch(() => {}),
+      buildInset(d, clamp(Math.round(Math.min(r.outW || r.canvas.width, r.outH || r.canvas.height) * 0.24 / 128) * 128, 512, 2048)).then((ins) => { d.inset = ins; onReady && onReady('inset'); }).catch(() => {}),
+    ];
+    // resolves when everything that could be fetched is in (never rejects; gives up after 12 s)
+    d.ready = Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 12000))]);
     return d;
   };
 
@@ -79,9 +83,10 @@
   }
 
   // ---- composition --------------------------------------------------------------
-  Lay.compose = function (img, d, o) {
-    const W = img.width, H = img.height;
-    const u = clamp(Math.max(W, H) / 1400, 0.6, 5);
+  // Sizes and positions of everything for an image of W×H (the map) — the full
+  // composed page is CW×CH and the map sits at (left, top).
+  Lay.geometry = function (W, H, d, o) {
+    const u = clamp(Math.max(W, H) / 1400, 0.6, 40);
     const dark = o.paper === 'dark';
     const C = {
       paper: dark ? '#0f1724' : '#ffffff', ink: dark ? '#e8eef7' : '#17202c', muted: dark ? '#93a3b8' : '#5b6b80',
@@ -90,13 +95,11 @@
     const pad = Math.round(14 * u);
     const title = (o.titleText || '').trim() || (MC.Fx && MC.Fx.project ? MC.Fx.project.name : 'mapCreator');
     const sub = (o.subText || '').trim();
-    const meta = o.meta ? metaItems(d, W, H) : [];
-
-    // measure meta lines (wrapped) on a scratch context
-    const sc = canvas(4, 4).getContext('2d');
     const metaFs = Math.round(12.5 * u);
     let metaLines = [];
     if (o.meta) {
+      const meta = metaItems(d, W, H);
+      const sc = canvas(4, 4).getContext('2d');
       sc.font = metaFs + 'px ' + FONT;
       metaLines = wrap(sc, meta.items, W - 2 * pad, '   ·   ');
       metaLines.push({ small: true, text: meta.attr });
@@ -107,13 +110,15 @@
     const metaH = o.meta ? Math.round(14 * u + metaLines.length * metaFs * 1.75 + 6 * u) : 0;
     const left = m, top = titleH + m;
     const CW = W + 2 * m, CH = top + H + m + metaH;
-    const cv = canvas(CW, CH), ctx = cv.getContext('2d');
-    if (CW !== W || CH !== H) { ctx.fillStyle = C.paper; ctx.fillRect(0, 0, CW, CH); }
-    ctx.drawImage(img, left, top);
-    const dir = rtl() ? 'rtl' : 'ltr';
-    ctx.direction = dir;
+    return { W, H, u, C, pad, title, sub, metaFs, metaLines, m, left, top, CW, CH, paperNeeded: CW !== W || CH !== H };
+  };
 
-    // image-space helpers
+  // Draw every layout element (not the map itself) in page coordinates.  Works on a
+  // full page canvas or on one tile of it (translate the context by -tileX, -tileY).
+  Lay.drawOverlay = function (ctx, d, o, g) {
+    const { W, H, u, C, pad, left, top, CW, CH, m, metaFs } = g;
+    ctx.save();
+    ctx.direction = rtl() ? 'rtl' : 'ltr';
     const toImg = (lat, lng) => { const p = d.toPx(lat, lng); return { x: p.x + left, y: p.y + top }; };
 
     if (o.grid) drawGrid(ctx, d, { left, top, W, H, u, C, framed: !!o.frame, toImg });
@@ -126,7 +131,7 @@
       ctx.strokeRect(o2, o2, CW - 2 * o2, CH - 2 * o2);
     }
 
-    // elements inside the image: legend (top-left), north (top-right), scale (bottom-left), inset (bottom-right)
+    // inside the map: legend (top-left), north (top-right), scale (bottom-left), inset (bottom-right)
     const box = { x: left, y: top, w: W, h: H };
     if (o.north) drawNorth(ctx, d.north, box.x + W - pad - 36 * u, box.y + pad + 36 * u, 34 * u, C);
     if (o.scale) drawScale(ctx, d.mpp, box, u, pad, C);
@@ -138,17 +143,17 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.font = '700 ' + Math.round(26 * u) + 'px ' + FONT;
-      ctx.fillText(title, CW / 2, Math.round((sub ? 38 : 36) * u) + (o.frame ? 4 * u : 0), CW - 4 * pad);
-      if (sub) {
+      ctx.fillText(g.title, CW / 2, Math.round((g.sub ? 38 : 36) * u) + (o.frame ? 4 * u : 0), CW - 4 * pad);
+      if (g.sub) {
         ctx.fillStyle = C.muted;
         ctx.font = Math.round(15 * u) + 'px ' + FONT;
-        ctx.fillText(sub, CW / 2, Math.round(64 * u) + (o.frame ? 4 * u : 0), CW - 4 * pad);
+        ctx.fillText(g.sub, CW / 2, Math.round(64 * u) + (o.frame ? 4 * u : 0), CW - 4 * pad);
       }
     }
     if (o.meta) {
       let y = top + H + m + Math.round(10 * u) + metaFs;
       ctx.textBaseline = 'alphabetic';
-      metaLines.forEach((l) => {
+      g.metaLines.forEach((l) => {
         ctx.fillStyle = l.small ? C.muted : C.ink;
         ctx.font = (l.small ? Math.round(10.5 * u) : metaFs) + 'px ' + FONT;
         ctx.textAlign = rtl() ? 'right' : 'left';
@@ -160,7 +165,16 @@
       ctx.fillStyle = C.muted;
       ctx.fillText('mapCreator', rtl() ? left + pad * 0.6 : CW - left - pad * 0.6, y - metaFs * 1.75);
     }
-    return { canvas: cv, ox: left, oy: top };
+    ctx.restore();
+  };
+
+  Lay.compose = function (img, d, o) {
+    const g = Lay.geometry(img.width, img.height, d, o);
+    const cv = canvas(g.CW, g.CH), ctx = cv.getContext('2d');
+    if (g.paperNeeded) { ctx.fillStyle = g.C.paper; ctx.fillRect(0, 0, g.CW, g.CH); }
+    ctx.drawImage(img, g.left, g.top);
+    Lay.drawOverlay(ctx, d, o, g);
+    return { canvas: cv, ox: g.left, oy: g.top };
   };
 
   // ---- elements ---------------------------------------------------------------
@@ -210,7 +224,7 @@
   }
 
   function drawInset(ctx, d, box, u, pad, C) {
-    const S = Math.round(clamp(Math.min(box.w, box.h) * 0.24, 110, 520));
+    const S = Math.round(clamp(Math.min(box.w, box.h) * 0.24, 110, 3000));
     const x = box.x + box.w - pad - S, y = box.y + box.h - pad - S;
     const ins = d.inset, k = S / ins.size;
     ctx.save();
@@ -383,4 +397,71 @@
   }
 
   MC.Lay = Lay;
+})((window.MC = window.MC || {}));
+
+/* Shared options box (normal export result + large export dialog) — both edit MC.state.layout */
+(function (MC) {
+  'use strict';
+  const LayUI = { boxes: [] };
+  const TPL =
+    '<summary>عناصر الخريطة <b class="lay-count"></b></summary>' +
+    '<label class="check"><input type="checkbox" data-lay="title"> العنوان والعنوان الفرعي</label>' +
+    '<div class="lay-title"><input class="lay-t" placeholder="عنوان الخريطة (افتراضياً اسم المشروع)"><input class="lay-s" placeholder="عنوان فرعي (اختياري)"></div>' +
+    '<label class="check"><input type="checkbox" data-lay="north"> سهم الشمال (البوصلة)</label>' +
+    '<label class="check"><input type="checkbox" data-lay="scale"> مقياس الرسم</label>' +
+    '<label class="check"><input type="checkbox" data-lay="legend"> مفتاح الخريطة</label>' +
+    '<p class="tip lay-legend-tip" hidden>المفتاح يظهر عند تفعيل «رسم المعالم والمسارات والمساحات على الصورة» قبل الاستخراج</p>' +
+    '<label class="check"><input type="checkbox" data-lay="grid"> شبكة الإحداثيات</label>' +
+    '<label class="check"><input type="checkbox" data-lay="frame"> إطار الخريطة</label>' +
+    '<label class="check"><input type="checkbox" data-lay="inset"> خريطة الموقع المصغرة</label>' +
+    '<label class="check"><input type="checkbox" data-lay="meta"> المصدر والبيانات الوصفية</label>' +
+    '<p class="tip">الدقة، الأبعاد الأرضية، المساحة، المركز، ارتفاعه، اتجاه الشمال، نظام الإحداثيات</p>' +
+    '<div class="row lay-foot"><div class="seg tiny lay-paper"><button data-paper="light">ورق فاتح</button><button data-paper="dark">داكن</button></div>' +
+    '<button class="btn ghost" data-all="1">الكل</button><button class="btn ghost" data-all="0">لا شيء</button></div>';
+  const DEF = { title: false, titleText: '', subText: '', north: false, scale: false, legend: false, grid: false, frame: false, inset: false, meta: false, paper: 'light' };
+  LayUI.state = () => (MC.state.layout = Object.assign({}, DEF, MC.state.layout || {}));
+
+  // el: <details>, onChange(): redraw, noFx(): true when the export has no drawn features
+  LayUI.mount = function (el, onChange, noFx) {
+    el.classList.add('lay-box');
+    el.open = true;
+    el.innerHTML = TPL;
+    const box = { el, onChange, noFx };
+    LayUI.boxes.push(box);
+    const fire = (slow) => { LayUI.sync(); MC.util && MC.util.save(); clearTimeout(box.t); box.t = setTimeout(onChange, slow ? 250 : 0); };
+    el.addEventListener('change', (e) => {
+      const k = e.target.dataset && e.target.dataset.lay;
+      if (!k) return;
+      LayUI.state()[k] = e.target.checked;
+      fire();
+    });
+    el.addEventListener('input', (e) => {
+      if (!e.target.matches('.lay-t, .lay-s')) return;
+      const L = LayUI.state();
+      L.titleText = el.querySelector('.lay-t').value;
+      L.subText = el.querySelector('.lay-s').value;
+      fire(true);
+    });
+    el.addEventListener('click', (e) => {
+      const p = e.target.closest('[data-paper]'), a = e.target.closest('[data-all]');
+      if (p) { LayUI.state().paper = p.dataset.paper; fire(); }
+      if (a) { const L = LayUI.state(); MC.Lay.KEYS.forEach((k) => (L[k] = a.dataset.all === '1')); fire(); }
+    });
+    LayUI.sync();
+    return box;
+  };
+  LayUI.sync = function () {
+    const L = LayUI.state();
+    LayUI.boxes.forEach(({ el, noFx }) => {
+      el.querySelectorAll('[data-lay]').forEach((c) => (c.checked = !!L[c.dataset.lay]));
+      const t = el.querySelector('.lay-t'), s = el.querySelector('.lay-s');
+      if (document.activeElement !== t) t.value = L.titleText;
+      if (document.activeElement !== s) s.value = L.subText;
+      el.querySelector('.lay-title').hidden = !L.title;
+      el.querySelectorAll('[data-paper]').forEach((b) => b.classList.toggle('on', b.dataset.paper === L.paper));
+      el.querySelector('.lay-legend-tip').hidden = !(noFx && noFx());
+      el.querySelector('.lay-count').textContent = MC.Lay.KEYS.filter((k) => L[k]).length || '';
+    });
+  };
+  MC.LayUI = LayUI;
 })((window.MC = window.MC || {}));

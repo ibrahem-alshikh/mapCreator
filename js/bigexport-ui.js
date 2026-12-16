@@ -9,13 +9,39 @@
   MC.BigUI = UI;
 
   let full = null, ov = null, base = null, buildAbort = null, inspAbort = null, runAbort = null, lastInspect = null;
-  let mode = 'png', inspK = 1, worldFile = null;
+  let mode = 'png', inspK = 1, worldFile = null, laid = null;
+
+  // ---- map layout elements (compass, scale, legend, grid, frame…) ----------
+  const Lay = MC.Lay, LO = () => MC.LayUI.state();
+  const layOn = () => !!(laid && Lay.any(LO()));
+  // the job as it will be written: the map alone, or the whole page with its layout
+  const eff = () => (layOn() ? BX.withLayout(full, laid, Object.assign({}, LO())) : full);
+  function prepLayout() {
+    laid = Lay.prepare({ toPx: BX.toPx(full), outW: full.outW, outH: full.outH, plan: full.plan }, S.pts, optsFor(),
+      (what) => { if (what !== 'font' || layOn()) refreshLayout(); });
+  }
+  function composeOverview() {
+    if (!ov) return null;
+    if (!layOn()) return ov.canvas;
+    const d2 = Object.assign({}, laid, { toPx: BX.toPx(ov.job), mpp: laid.mpp * ov.ratio });
+    return Lay.compose(ov.canvas, d2, LO()).canvas;
+  }
+  function refreshLayout() {
+    if (!full) return;
+    lastInspect = null;
+    base = composeOverview();
+    info();
+    drawOverview();
+    if (ov) { const J = eff(); inspect(J.outW / 2, J.outH / 2); }
+  }
+  MC.LayUI.mount($('#bigLay'), refreshLayout, () => !(st.drawFx && MC.Fx && MC.Fx.project && MC.Fx.project.features.length));
 
   const fmtTime = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + ' س ' : '') + m + ' د ' + (s % 60) + ' ث'; };
 
   UI.open = function () {
     if (S.pts.length !== 4) return;
     U.openModal('#bigModal');
+    MC.LayUI.sync();
     fillZoom();
     setRunning(false);
     $('#bigDone').hidden = true;
@@ -45,15 +71,18 @@
     buildAbort = new AbortController();
     const signal = buildAbort.signal;
     full = BX.prepare(S.pts, optsFor(), st.zoom);
+    ov = null;
+    prepLayout();
     info();
     $('#ovWrap').classList.add('loading');
     $('#ovTip').textContent = 'جارٍ تجهيز المعاينة العامة…';
     try {
       ov = await BX.overview(full, S.pts, optsFor(), 1400, signal);
-      base = ov.canvas;
+      base = composeOverview();
       drawOverview();
       $('#ovTip').textContent = 'انقر في أي مكان على المعاينة لرؤية الجودة الحقيقية 1:1 في تلك النقطة';
-      inspect(full.outW / 2, full.outH / 2);
+      const J = eff();
+      inspect(J.outW / 2, J.outH / 2);
     } catch (e) {
       if (e.name !== 'AbortError') { $('#ovTip').textContent = 'تعذّرت المعاينة: ' + e.message; }
     } finally {
@@ -88,12 +117,12 @@
   }
 
   function info() {
-    const p = full.plan, est = BX.estimate(full);
-    const P = +$('#partSize').value, parts = Math.ceil(full.outW / P) * Math.ceil(full.outH / P);
-    const ram = full.outW * full.outH * 4;
+    const p = full.plan, J = eff(), est = BX.estimate(J);
+    const P = +$('#partSize').value, parts = Math.ceil(J.outW / P) * Math.ceil(J.outH / P);
+    const ram = J.outW * J.outH * 4;
     $('#bigInfo').innerHTML =
-      '<div><span>الأبعاد</span><b dir="ltr">' + G.fmtPx(full.outW, full.outH) + ' px</b></div>' +
-      '<div><span>الحجم</span><b dir="ltr">' + G.nf((full.outW * full.outH) / 1e6, 0) + ' MP</b></div>' +
+      '<div><span>الأبعاد</span><b dir="ltr">' + G.fmtPx(J.outW, J.outH) + ' px</b></div>' +
+      '<div><span>الحجم</span><b dir="ltr">' + G.nf((J.outW * J.outH) / 1e6, 0) + ' MP</b></div>' +
       '<div><span>الدقة الأرضية</span><b>' + G.fmtGsd(p.gsd) + ' / بكسل</b></div>' +
       '<div><span>البلاطات</span><b>' + G.nf(p.tiles) + '</b></div>' +
       '<div><span>يحتاج كصورة واحدة بالذاكرة</span><b class="bad">' + G.fmtBytes(ram) + '</b></div>' +
@@ -104,7 +133,7 @@
       (p.s > 1 ? '<div class="warn"><span>تنبيه</span><b>مكبّر رقمياً ×' + p.s + ' (أعلى من الدقة الأصلية)</b></div>' : '') +
       (p.huge ? '<div class="err"><span>الحد</span><b>أكبر من 12 غيغابكسل — اختر دقة أقل</b></div>' : '');
     $('#bigStart').disabled = p.huge;
-    $('#bigStartSub').textContent = mode === 'png' ? 'PNG · ' + G.fmtPx(full.outW, full.outH) : G.nf(parts) + ' جزء · ' + $('#partFmt').selectedOptions[0].text;
+    $('#bigStartSub').textContent = mode === 'png' ? 'PNG · ' + G.fmtPx(J.outW, J.outH) : G.nf(parts) + ' جزء · ' + $('#partFmt').selectedOptions[0].text;
     const canDisk = mode === 'png' ? !!window.showSaveFilePicker : !!window.showDirectoryPicker;
     $('#bigModeTip').innerHTML = mode === 'png'
       ? 'تُكتب الصورة على القرص مباشرةً شريطاً بعد شريط، فلا يمتلئ الذاكرة مهما كبرت. تُفتح في QGIS و Photoshop و GIMP؛ بعض عارضات الصور البسيطة لا تفتح الصور الضخمة جداً.'
@@ -118,7 +147,8 @@
   $('#ovCanvas').addEventListener('click', (e) => {
     if (!ov) return;
     const r = e.target.getBoundingClientRect();
-    inspect(((e.clientX - r.left) / r.width) * full.outW, ((e.clientY - r.top) / r.height) * full.outH);
+    const J = eff();
+    inspect(((e.clientX - r.left) / r.width) * J.outW, ((e.clientY - r.top) / r.height) * J.outH);
   });
   $$('#inspZoom button').forEach((b) => b.addEventListener('click', () => {
     inspK = +b.dataset.k;
@@ -131,7 +161,7 @@
     const size = Math.round(320 / inspK);
     $('#inspLabel').textContent = 'جارٍ التحميل…';
     try {
-      const r = await BX.inspect(full, cx, cy, size, inspAbort.signal);
+      const r = await BX.inspect(eff(), cx, cy, size, inspAbort.signal);
       lastInspect = { cx, cy, ox: r.ox, oy: r.oy };
       const c = $('#inspCanvas').getContext('2d');
       c.imageSmoothingEnabled = false;
@@ -158,7 +188,7 @@
   function setRunning(on) {
     $('#bigProg').hidden = !on;
     $('#bigStart').hidden = on;
-    $$('#bigMode button, #bigZoom, #partSize, #partFmt').forEach((el) => (el.disabled = on));
+    $$('#bigMode button, #bigZoom, #partSize, #partFmt, #bigLay input, #bigLay button').forEach((el) => (el.disabled = on));
     window.onbeforeunload = on ? () => 'الاستخراج جارٍ' : null;
   }
   function baseName() {
@@ -173,14 +203,19 @@
     try {
       sink = mode === 'png' ? await BX.fileSink(name + '.png', 'image/png', 'png') : await BX.dirSink(name);
     } catch (e) { if (e.name !== 'AbortError') MC.toast('تعذّر فتح مكان الحفظ: ' + e.message, 'err'); return; }
-    if (mode === 'png' && !sink.disk && full.outW * full.outH > 150e6) {
-      if (!confirm('متصفحك لا يكتب على القرص مباشرة؛ سيُجمَّع الملف (~' + G.fmtBytes(BX.estimate(full).png) + ') في الذاكرة وقد يتوقف. متابعة؟')) return;
+    if (mode === 'png' && !sink.disk && eff().outW * eff().outH > 150e6) {
+      if (!confirm('متصفحك لا يكتب على القرص مباشرة؛ سيُجمَّع الملف (~' + G.fmtBytes(BX.estimate(eff()).png) + ') في الذاكرة وقد يتوقف. متابعة؟')) return;
     }
     if (buildAbort) buildAbort.abort();
     if (inspAbort) inspAbort.abort();
-    const job = BX.prepare(S.pts, optsFor(), st.zoom, full);
+    let job = BX.prepare(S.pts, optsFor(), st.zoom, full);
     runAbort = new AbortController();
     setRunning(true);
+    if (layOn()) {
+      $('#bigText').textContent = 'جارٍ تجهيز عناصر الخريطة…';
+      await laid.ready;
+      job = BX.withLayout(job, laid, Object.assign({}, LO()));
+    }
     $('#bigDone').hidden = true;
     const t0 = performance.now();
     const totalBlocks = mode === 'png' ? BX.estimate(job).blocks
@@ -198,7 +233,7 @@
       if (mode === 'png') r = await BX.writePNG(job, sink, onProg, runAbort.signal);
       else r = await BX.writeParts(job, sink, name, { partSize: +$('#partSize').value, partFmt: $('#partFmt').value, quality: st.quality, crop: st.crop }, onProg, runAbort.signal);
       const secs = (performance.now() - t0) / 1000;
-      worldFile = (!job.warp && mode === 'png') ? { name: name + '.pgw', text: E.worldFile(job.plan) } : null;
+      worldFile = (!job.warp && mode === 'png') ? { name: name + '.pgw', text: E.worldFile(job.plan, { ox: job.offX || 0, oy: job.offY || 0 }) } : null;
       $('#bigDone').hidden = false;
       $('#bigDoneText').innerHTML = '✓ اكتمل خلال ' + fmtTime(secs) + ' — ' + (mode === 'png' ? 'حُفظ <b dir="ltr">' + (sink.name || name + '.png') + '</b>' : 'حُفظ ' + r.parts + ' جزء في <b dir="ltr">' + sink.name + '</b>') +
         (r.stats.failed ? '<br><span class="bad">تعذّر تحميل ' + r.stats.failed + ' بلاطة (مناطق سوداء محتملة)</span>' : '') + (r.errs.length ? '<br><span class="bad">تحذير الفلاتر: ' + r.errs[0] + '</span>' : '');
