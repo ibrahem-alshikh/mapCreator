@@ -31,6 +31,8 @@ return h.map(img, (r, g, b) => {
   F.QUICK.forEach((q) => { if (st.quick[q.key] == null) st.quick[q.key] = q.def; });
   if (!Array.isArray(st.overlays)) st.overlays = st.labels ? ['places'] : []; // migrate the old on/off switch
   if (st.waybackRel) T.BUILTIN.find((p) => p.id === 'Esri.Wayback').rel = st.waybackRel;
+  if (st.providerId === 'EOX.S2.2020') { st.providerId = 'EOX.S2'; st.s2Year = '2020'; } // older single-year entry
+  T.setS2Year(st.s2Year || '2024');
   st.userProviders.forEach((p) => T.list.push(p));
   if (!T.list.some((p) => p.id === st.providerId)) st.providerId = defaults.providerId;
 
@@ -186,7 +188,18 @@ return h.map(img, (r, g, b) => {
     const on = st.providerId === WB.id;
     $('#waybackSel').hidden = !on;
     if (on) loadWayback();
+    $('#s2Sel').hidden = st.providerId !== 'EOX.S2';
   }
+  // ---- Sentinel-2: pick the year --------------------------------------------
+  (() => {
+    const p = T.BUILTIN.find((q) => q.id === 'EOX.S2'), sel = $('#s2Sel');
+    sel.innerHTML = p.years.map((y) => '<option value="' + y + '">' + y + (y === '2016' ? ' · CC BY' : '') + '</option>').join('');
+    sel.value = p.year;
+    sel.addEventListener('change', () => {
+      st.s2Year = T.setS2Year(sel.value).year;
+      setBase(); Lp.update(); save();
+    });
+  })();
 
   // ---- map-only mode: hide the side panel -------------------------------------
   function setPanel(off) {

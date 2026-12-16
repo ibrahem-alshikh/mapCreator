@@ -22,14 +22,24 @@
       url: 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/{rel}/{z}/{y}/{x}',
     },
     {
+      // one entry, the year is picked next to the map list (T.setS2Year)
       id: 'EOX.S2', name: 'Sentinel-2 · فسيفساء بلا غيوم (10 م)', group: 'imagery', maxNativeZoom: 14, maxZoom: 22,
-      attribution: 'Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024) — CC BY-NC-SA 4.0',
-      url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg',
+      years: ['2024', '2023', '2022', '2021', '2020', '2019', '2018', '2016'],
+      url: 'https://tiles.maps.eox.at/wmts/1.0.0/{layer}/default/g/{z}/{y}/{x}.jpg',
     },
     {
-      id: 'EOX.S2.2020', name: 'Sentinel-2 · فسيفساء 2020', group: 'imagery', maxNativeZoom: 14, maxZoom: 22,
-      attribution: 'Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020) — CC BY-NC-SA 4.0',
-      url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',
+      id: 'Esri.Firefly', name: 'Esri · Firefly (ألوان هادئة تُبرز الطبقات)', group: 'imagery', maxNativeZoom: 19, maxZoom: 22, attribution: ESRI_ATTR,
+      url: 'https://fly.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Firefly/MapServer/tile/{z}/{y}/{x}',
+    },
+    {
+      id: 'NASA.Daily', name: 'NASA · صورة يومية لأحدث يوم (~300 م)', group: 'imagery', maxNativeZoom: 9, maxZoom: 22,
+      attribution: 'Imagery: NASA EOSDIS GIBS / Worldview — VIIRS NOAA-20 Corrected Reflectance',
+      url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',
+    },
+    {
+      id: 'NASA.Night', name: 'NASA · أضواء المدن ليلاً', group: 'imagery', maxNativeZoom: 8, maxZoom: 22,
+      attribution: 'Imagery: NASA Earth Observatory / GIBS — VIIRS Black Marble 2016',
+      url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
     },
     esri('WorldStreetMap', 'Esri · شوارع', 'World_Street_Map', 'streets', 19),
     esri('NatGeoWorldMap', 'Esri · ناشيونال جيوغرافيك', 'NatGeo_World_Map', 'streets', 12, 'Tiles &copy; Esri &mdash; National Geographic, Esri, DeLorme, NAVTEQ'),
@@ -38,6 +48,18 @@
     { id: 'CyclOSM', name: 'CyclOSM · طرق ومسارات', group: 'streets', url: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', subdomains: 'abc', maxNativeZoom: 19, maxZoom: 22, attribution: OSM_ATTR + ', CyclOSM' },
     esri('WorldTopoMap', 'Esri · طبوغرافية', 'World_Topo_Map', 'terrain', 19),
     { id: 'OpenTopoMap', name: 'OpenTopoMap · خطوط كنتور', group: 'terrain', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', subdomains: 'abc', maxNativeZoom: 17, maxZoom: 22, attribution: OSM_ATTR + ', SRTM | &copy; OpenTopoMap (CC-BY-SA)' },
+    esri('WorldHillshade', 'Esri · تظليل تضاريس مفصّل', 'Elevation/World_Hillshade', 'terrain', 16, 'Tiles &copy; Esri &mdash; Source: Esri, Airbus DS, USGS, NGA, NASA, CGIAR, NLS, OS, NMA, Geodatastyrelsen, GSA, GSI and the GIS User Community'),
+    esri('WorldHillshadeDark', 'Esri · تظليل تضاريس داكن', 'Elevation/World_Hillshade_Dark', 'terrain', 16, 'Tiles &copy; Esri &mdash; Source: Esri, Airbus DS, USGS, NGA, NASA, CGIAR, NLS, OS, NMA, Geodatastyrelsen, GSA, GSI and the GIS User Community'),
+    {
+      id: 'EOX.Terrain', name: 'EOX · تضاريس فاتحة', group: 'terrain', maxNativeZoom: 12, maxZoom: 22,
+      attribution: 'Terrain Light { Data &copy; OpenStreetMap contributors and others, Rendering &copy; EOX }',
+      url: 'https://tiles.maps.eox.at/wmts/1.0.0/terrain-light_3857/default/g/{z}/{y}/{x}.jpg',
+    },
+    {
+      id: 'NASA.BlueMarble', name: 'NASA · الرخام الأزرق (تضاريس وأعماق)', group: 'terrain', maxNativeZoom: 8, maxZoom: 22,
+      attribution: 'Imagery: NASA Earth Observatory / GIBS — Blue Marble Shaded Relief and Bathymetry',
+      url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/2004-08-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
+    },
     esri('WorldShadedRelief', 'Esri · تظليل التضاريس', 'World_Shaded_Relief', 'terrain', 13, 'Tiles &copy; Esri &mdash; Source: Esri'),
     esri('WorldTerrain', 'Esri · التضاريس', 'World_Terrain_Base', 'terrain', 9, 'Tiles &copy; Esri &mdash; Source: USGS, Esri, TANA, DeLorme, NPS'),
     esri('WorldPhysical', 'Esri · جغرافية طبيعية', 'World_Physical_Map', 'terrain', 8, 'Tiles &copy; Esri &mdash; Source: US National Park Service'),
@@ -58,6 +80,16 @@
   const LABELS = OVERLAYS[0];
 
   const T = { BUILTIN, LABELS, OVERLAYS, GROUPS, list: BUILTIN.slice() };
+  // Sentinel-2 cloudless: 2016 is CC BY 4.0 (commercial use allowed), later years CC BY-NC-SA 4.0
+  T.setS2Year = function (y) {
+    const p = BUILTIN.find((q) => q.id === 'EOX.S2');
+    if (!p.years.includes(y)) y = p.years[0];
+    p.year = y;
+    p.layer = y === '2016' ? 's2cloudless_3857' : 's2cloudless-' + y + '_3857';
+    p.attribution = 'Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ' + y + ') — ' + (y === '2016' ? 'CC BY 4.0' : 'CC BY-NC-SA 4.0');
+    return p;
+  };
+  T.setS2Year('2024');
   // raster overlays currently switched on (array of ids in state)
   // where to read tile (tx,ty) at zoom nz from: a parent tile when the layer has no tiles that deep
   T.src = function (p, nz, tx, ty) {
