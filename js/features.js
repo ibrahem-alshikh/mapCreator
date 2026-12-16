@@ -11,6 +11,7 @@
     { id: 'water', name: 'بئر / مصدر ماء', color: '#2bb3ff', icon: '💧' },
     { id: 'nature', name: 'معلم طبيعي', color: '#7bd389', icon: '🌴' },
     { id: 'mountain', name: 'جبل / تضاريس', color: '#b08968', icon: '⛰️' },
+    { id: 'wadi', name: 'وادٍ / مجرى سيل', color: '#4cc9f0', icon: '🏞️' },
     { id: 'route', name: 'طريق / درب', color: '#ffd166', icon: '🛤️' },
     { id: 'survey', name: 'منطقة دراسة', color: '#ff5d73', icon: '📐' },
     { id: 'other', name: 'أخرى', color: '#adb5bd', icon: '📍' },

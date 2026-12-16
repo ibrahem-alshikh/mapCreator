@@ -167,10 +167,23 @@
     'المفتاح يظهر عند تفعيل': 'The legend appears when you enable', 'قبل الاستخراج': 'before exporting', 'شبكة الإحداثيات': 'Coordinate grid', 'إطار الخريطة': 'Map frame',
     'خريطة الموقع المصغرة': 'Locator (inset) map', 'المصدر والبيانات الوصفية': 'Source & metadata', 'الأبعاد الأرضية': 'Ground extent', 'ارتفاعه': 'its elevation',
     'اتجاه الشمال': 'North direction', 'نظام الإحداثيات': 'Coordinate system', 'ورق فاتح': 'Light paper', 'لا شيء': 'None', 'ارتفاع المركز': 'Centre elevation',
-    'للأعلى': 'up', 'لكل بكسل': 'per pixel', 'ألوان هادئة تُبرز الطبقات': 'muted colours that make layers stand out',
+    'للأعلى': 'up', 'لكل بكسل': 'per pixel', 'وادٍ / مجرى سيل': 'Wadi / watercourse', 'وادٍ': 'Wadi', 'قمة جبل': 'Mountain peak',
+    'سلسلة / حافة جبلية': 'Ridge', 'جبل / كتلة صخرية': 'Mountain / rock mass', 'معلم طبيعي': 'Natural feature', 'حدود إدارية': 'Administrative boundary',
+    'مكان / حي': 'Place / district', 'خط متصل واحد': 'one continuous line', 'أجزاء منفصلة': 'separate parts', 'أجزاء': 'parts',
+    'قواعد البيانات المفتوحة تسجّل هذا الجبل كنقطة قمّته فقط، بلا حدود مرسومة': 'Open data records this mountain only as its summit point, with no drawn outline',
+    'إضافة إلى المشروع': 'Add to project', 'مسارات': 'paths', 'الوادي كاملاً': 'Whole wadi',
+    'جارٍ جلب الوادي كاملاً من OpenStreetMap…': 'Fetching the whole wadi from OpenStreetMap…', 'اكتمل الوادي': 'Wadi complete', 'جزءاً من الخريطة': 'map pieces',
+    'تعذّر جلب الوادي كاملاً (خوادم OpenStreetMap مشغولة) — يُعرض ما وُجد في البحث': 'Could not fetch the whole wadi (OpenStreetMap servers busy) — showing what the search found',
+    'من OpenStreetMap': 'From OpenStreetMap', 'أُضيف إلى المشروع': 'Added to project', 'أجزاء في مجلد': 'parts in folder',
+    'قمة بلا اسم': 'Unnamed peak', 'مجرى بلا اسم': 'Unnamed watercourse', 'حافة بلا اسم': 'Unnamed ridge',
+    'قرّب الخريطة أكثر (z10 فما فوق) لعرض الأودية والجبال': 'Zoom in (z10+) to show wadis and mountains', 'جارٍ تحميل الأودية والجبال…': 'Loading wadis and mountains…',
+    'مجرى ووادٍ': 'watercourses & wadis', 'قمة': 'peaks', 'المسمّاة فقط؛ قرّب لعرض الكل': 'named only; zoom in to see all',
+    'تعذّر تحميل الأودية — خوادم OpenStreetMap مشغولة، حرّك الخريطة للمحاولة مجدداً': 'Could not load wadis — OpenStreetMap servers busy, move the map to retry',
+    'الأودية والجبال': 'Wadis & mountains', 'رسم مجاري الأودية والحواف والقمم في المنطقة الظاهرة؛ انقر أي وادٍ لعرضه كاملاً وإضافته': 'Draws wadi channels, ridges and peaks in view; click any wadi to show it whole and add it',
+    'إضافة إلى المشروع بشكله الحقيقي': 'Add to the project with its real shape', 'أضف': 'Add', 'ألوان هادئة تُبرز الطبقات': 'muted colours that make layers stand out',
     'صورة يومية لأحدث يوم': 'daily image, latest day', 'أضواء المدن ليلاً': 'city lights at night', 'تظليل تضاريس مفصّل': 'detailed hillshade',
     'تظليل تضاريس داكن': 'dark hillshade', 'تضاريس فاتحة': 'light terrain', 'الرخام الأزرق': 'Blue Marble', 'تضاريس وأعماق': 'relief & bathymetry',
-    'سنة صور': 'Imagery year of', 'طي اللوحة الجانبية (H)': 'Collapse side panel (H)', 'حجم أصغر': 'Smaller', 'حجم أكبر': 'Larger', 'طي العدسة': 'Collapse loupe', 'إظهار العدسة': 'Show loupe', 'جارٍ تجهيز عناصر الخريطة…': 'Preparing map elements…', 'داكن': 'Dark', 'تدوير': 'Rotate', 'عكس عقارب الساعة': 'counter-clockwise', 'مع عقارب الساعة': 'clockwise', 'تاريخ الإخراج': 'Exported on', 'تعذّر رسم عناصر الخريطة': 'Could not draw map elements', 'الدقة، الأبعاد الأرضية، المساحة، المركز، ارتفاعه، اتجاه الشمال، نظام الإحداثيات': 'resolution, ground extent, area, centre, its elevation, north direction, coordinate system',
+    'سنة صور': 'Imagery year of', 'طي اللوحة الجانبية': 'Collapse side panel', 'حجم أصغر': 'Smaller', 'حجم أكبر': 'Larger', 'طي العدسة': 'Collapse loupe', 'إظهار العدسة': 'Show loupe', 'جارٍ تجهيز عناصر الخريطة…': 'Preparing map elements…', 'داكن': 'Dark', 'تدوير': 'Rotate', 'عكس عقارب الساعة': 'counter-clockwise', 'مع عقارب الساعة': 'clockwise', 'تاريخ الإخراج': 'Exported on', 'تعذّر رسم عناصر الخريطة': 'Could not draw map elements', 'الدقة، الأبعاد الأرضية، المساحة، المركز، ارتفاعه، اتجاه الشمال، نظام الإحداثيات': 'resolution, ground extent, area, centre, its elevation, north direction, coordinate system',
     'اسحب لتدوير الخريطة': 'Drag to rotate the map', 'انقر للعودة إلى الشمال': 'click to reset north', 'تدوير 15° عكس عقارب الساعة': 'Rotate 15° counter-clockwise', 'تدوير 15° مع عقارب الساعة': 'Rotate 15° clockwise',
     'العجلة تدوير الخريطة': 'wheel rotates the map', 'إعادة الشمال للأعلى': 'reset north up', 'العجلة': 'wheel',
     'الأسماء والطبقات فوق الخريطة': 'Labels & overlays on the map', 'المدن والقرى والحدود': 'Cities, villages & borders', 'مع أسماء الجبال والمعالم البارزة': 'with mountain and landmark names',
@@ -240,7 +253,7 @@
     if (skip(el)) return;
     for (const a of ATTRS) {
       const v = el.getAttribute && el.getAttribute(a);
-      if (v && AR.test(v)) el.setAttribute(a, tr(v));
+      if (v && AR.test(v)) { const w = tr(v); if (w !== v) el.setAttribute(a, w); } // writing an unchanged value would re-trigger the observer forever
     }
   }
   function walk(root) {

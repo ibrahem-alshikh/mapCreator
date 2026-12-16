@@ -586,3 +586,28 @@ body.no-anim .panel, body.no-anim .panel-handle { transition: none; }
 .loupe.small .loupe-badge { font-size: 9.5px; top: 5px; left: 5px; }
 .loupe.collapsed { width: auto; min-width: 162px; }
 .loupe .mini.on { color: var(--accent); }
+
+/* =================== OpenStreetMap shapes (search results, wadis layer) =================== */
+.search-results .res { align-items: flex-start; }
+.search-results .res span { display: flex; flex-direction: column; min-width: 0; }
+.search-results .res small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.res-kind { width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-top: 6px; flex: none; }
+.osm-card { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 960; width: min(430px, calc(100vw - 40px)); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+.osm-card[hidden] { display: none; }
+.oc-head { display: flex; align-items: center; gap: 8px; }
+.oc-head b { flex: 1; font-size: 15px; }
+.oc-kind { font-size: 11px; padding: 2px 8px; border-radius: 20px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); white-space: nowrap; }
+.oc-meta { font-size: 12px; color: var(--muted); }
+.oc-status { font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.oc-note { font-size: 11.5px; color: var(--amber); }
+.oc-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.oc-row .oc-add { flex: 1; }
+.oc-row .oc-add small { opacity: .75; font-weight: 500; margin-inline-start: 4px; }
+.osm-chip { position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%); z-index: 940; font-size: 12px; padding: 5px 12px; border-radius: 20px; display: flex; align-items: center; gap: 6px; max-width: 70vw; }
+.osm-chip[hidden] { display: none; }
+.osm-tip { font-family: 'IBM Plex Sans Arabic', sans-serif; font-size: 12px; }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); display: inline-block; animation: oc-spin .8s linear infinite; }
+@keyframes oc-spin { to { transform: rotate(360deg); } }
+.ov-menu .ov-osm { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 9px; }
+body.panel-off .osm-chip { bottom: 14px; }
+.topbar.tight { grid-template-columns: auto minmax(160px, 1fr) auto; }

@@ -22,7 +22,7 @@ return h.map(img, (r, g, b) => {
     providerId: 'Esri.WorldImagery', labels: false, native: 19, zoom: 19,
     crop: 'warp', fmt: 'png', quality: 92, incLabels: false, stamp: false, transparent: true, bg: '#ffffff',
     quick: {}, filter: { name: 'أصلي', steps: [] }, presetId: 'none', userPresets: [], userProviders: [],
-    mapPreview: true, view: { lat: 21.4925, lng: 39.2468, z: 13 }, selection: null, mode: 'rect',
+    mapPreview: true, view: { lat: 21.4225, lng: 39.8262, z: 10 }, selection: null, mode: 'rect',
     tab: 'features', overlays: null, panelOff: false, loupeSize: 'large', waybackRel: null, drawFx: false, drawFxLabels: true, fxLabels: true, coordFmt: 'dd',
   };
   let saved = {};
@@ -68,7 +68,7 @@ return h.map(img, (r, g, b) => {
   const map = L.map('map', {
     zoomControl: false, maxZoom: 22, minZoom: 2, worldCopyJump: true, attributionControl: true,
     rotate: canRotate, bearing: canRotate ? st.bearing || 0 : 0, rotateControl: false, touchRotate: canRotate, shiftKeyRotate: canRotate,
-  }).setView([st.view.lat, st.view.lng], st.view.z);
+  }).setView([21.4225, 39.8262], 10); // always open on Makkah al-Mukarramah, seen from afar
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   MC.map = map;
@@ -137,13 +137,16 @@ return h.map(img, (r, g, b) => {
   function buildOverlayMenu() {
     $('#ovMenu').innerHTML = T.OVERLAYS.map((o) =>
       '<label><input type="checkbox" data-ov="' + o.id + '"' + (st.overlays.includes(o.id) ? ' checked' : '') + '><span>' + o.name + '<small>' + o.sub + '</small></span></label>').join('') +
-      '<div class="ov-all"><button class="btn ghost" data-all="1">إظهار الكل</button><button class="btn ghost" data-all="0">إخفاء الكل</button></div>';
+      '<div class="ov-all"><button class="btn ghost" data-all="1">إظهار الكل</button><button class="btn ghost" data-all="0">إخفاء الكل</button></div>' +
+      '<label class="ov-osm"><input type="checkbox" id="osmLayerChk"' + (st.osmLayer ? ' checked' : '') + '><span>الأودية والجبال (OpenStreetMap)<small>رسم مجاري الأودية والحواف والقمم في المنطقة الظاهرة؛ انقر أي وادٍ لعرضه كاملاً وإضافته</small></span></label>';
   }
   buildOverlayMenu();
+  if (st.osmLayer) MC.OSM.setLayer(true);
   $('#ovBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#ovMenu').classList.toggle('open'); });
   $('#ovMenu').addEventListener('click', (e) => e.stopPropagation());
   document.addEventListener('click', () => $('#ovMenu').classList.remove('open'));
   $('#ovMenu').addEventListener('change', (e) => {
+    if (e.target.id === 'osmLayerChk') { st.osmLayer = e.target.checked; MC.OSM.setLayer(st.osmLayer); save(); return; }
     const id = e.target.dataset.ov;
     if (!id) return;
     st.overlays = st.overlays.filter((x) => x !== id).concat(e.target.checked ? [id] : []);
@@ -215,9 +218,13 @@ return h.map(img, (r, g, b) => {
   $('#panelHandle').addEventListener('click', () => setPanel(!st.panelOff));
   // keep the search truly centred: both side columns as wide as the wider group
   const sideRO = new ResizeObserver(() => {
+    const bar = document.querySelector('.topbar');
     const w = Math.max($('.topbar .brand').offsetWidth, $('.topbar .top-actions').offsetWidth);
-    document.querySelector('.topbar').style.setProperty('--side', w + 'px');
+    bar.style.setProperty('--side', w + 'px');
+    // not enough room to centre it: let the search take whatever space is left
+    bar.classList.toggle('tight', bar.clientWidth - 2 * w - 24 < 300);
   });
+  sideRO.observe(document.querySelector('.topbar'));
   sideRO.observe($('.topbar .brand'));
   sideRO.observe($('.topbar .top-actions'));
   // no slide animation on first paint
@@ -952,28 +959,22 @@ return h.map(img, (r, g, b) => {
     box.hidden = false;
     box.innerHTML = '<div class="muted">جارٍ البحث…</div>';
     try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=ar,en&q=' + encodeURIComponent(q), { signal: searchAbort.signal });
-      const list = await r.json();
+      const list = await MC.OSM.search(q, searchAbort.signal);
       if (!list.length) { box.innerHTML = '<div class="muted">لا نتائج</div>'; return; }
       box.innerHTML = '';
       list.forEach((it) => {
         const b = document.createElement('div');
         b.className = 'res';
-        b.innerHTML = '<span></span><button class="mini add" title="إضافة كمعلم في المشروع">＋ معلم</button>';
-        b.querySelector('span').textContent = it.display_name;
+        b.innerHTML = '<i class="res-kind" style="--c:' + it.kind.color + '"></i><span><b></b><small></small></span><button class="mini add" title="' + MC.t('إضافة إلى المشروع بشكله الحقيقي') + '">＋ ' + MC.t('أضف') + '</button>';
+        b.querySelector('b').textContent = it.name;
+        b.querySelector('small').textContent = MC.t(it.kind.label) + (it.pieces > 1 ? ' · ' + it.pieces + ' ' + MC.t('أجزاء') : '') + ' — ' + it.display.split(',').slice(1, 3).join('،');
         b.querySelector('.add').addEventListener('click', (ev) => {
           ev.stopPropagation();
           box.hidden = true;
-          map.flyTo([+it.lat, +it.lon], Math.max(map.getZoom(), 16));
-          MC.FxUI.addFromSearch(+it.lat, +it.lon, it.name || it.display_name.split(',')[0]);
+          MC.OSM.show(it, { complete: false });
+          MC.OSM.add(it);
         });
-        b.addEventListener('click', () => {
-          box.hidden = true;
-          if (it.boundingbox) {
-            const [s, n, w, ea] = it.boundingbox.map(Number);
-            map.flyToBounds([[s, w], [n, ea]], { maxZoom: 18, duration: 1.2 });
-          } else map.flyTo([+it.lat, +it.lon], 17);
-        });
+        b.addEventListener('click', () => { box.hidden = true; MC.OSM.show(it); });
         box.appendChild(b);
       });
     } catch (err) { if (err.name !== 'AbortError') box.innerHTML = '<div class="muted">تعذّر البحث</div>'; }
